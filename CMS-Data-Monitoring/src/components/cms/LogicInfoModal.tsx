@@ -103,7 +103,7 @@ export function LogicInfoModal({ onClose }: { onClose: () => void }) {
                             An Unrealized deal with no financial statements loaded at all, approved or otherwise.
                         </Rule>
                         <Rule label="Grace period">
-                            A deal appears only once <strong>10 calendar days</strong> have passed since its At Close
+                            A deal appears only once <strong>5 calendar days</strong> have passed since its At Close
                             date. Inside that window it is too new to have reported, not late, so it is held back
                             from the table entirely rather than shown and explained away. A deal with no At Close
                             date on record is shown, since there is no window to measure it against and an unknown

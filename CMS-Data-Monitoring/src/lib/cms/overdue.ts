@@ -29,7 +29,7 @@ const LOOKBACK = 12;
  * brand new, not delinquent, so they are held back from the No Financials
  * table entirely. Calendar days, measured from the deal's At Close date.
  */
-const NO_FINANCIALS_GRACE_DAYS = 10;
+const NO_FINANCIALS_GRACE_DAYS = 5;
 /**
  * "At Exit" is a deal's final filing and satisfies its period exactly like a
  * "Periodic" one. Without it, a realized deal's LastExpectedFinancialsDate

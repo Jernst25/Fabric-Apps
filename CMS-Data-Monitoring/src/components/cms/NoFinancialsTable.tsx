@@ -11,7 +11,7 @@ export function NoFinancialsTable({ deals }: { deals: NoFinancialsDeal[] }) {
                 <h3 className="text-400 font-semibold">New Deals with No Financials</h3>
                 <p className="text-200 text-muted-foreground mt-xxs">
                     Review surface, not an overdue count — some entries may be non-reporting vehicles. Confirm before
-                    treating as a genuine gap. Deals within 10 days of closing are held back as too new to have reported.
+                    treating as a genuine gap. Deals within 5 days of closing are held back as too new to have reported.
                 </p>
             </div>
             <table className="w-full text-300">

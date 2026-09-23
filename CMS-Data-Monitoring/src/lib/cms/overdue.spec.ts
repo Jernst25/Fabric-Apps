@@ -140,13 +140,13 @@ describe("No Financials grace period", () => {
         return buildOverdue(roster, [], [], [], []).noFinancials;
     }
 
-    it("hides a deal that closed inside the 10-day grace period", () => {
-        // TODAY is 2026-09-09, so this deal is 9 days old.
-        expect(noFinancialsFor("2026-08-31")).toEqual([]);
+    it("hides a deal that closed inside the 5-day grace period", () => {
+        // TODAY is 2026-09-09, so this deal is 4 days old.
+        expect(noFinancialsFor("2026-09-05")).toEqual([]);
     });
 
-    it("shows a deal exactly 10 days after close", () => {
-        expect(noFinancialsFor("2026-08-30").map((d) => d.atCloseDate)).toEqual(["2026-08-30"]);
+    it("shows a deal exactly 5 days after close", () => {
+        expect(noFinancialsFor("2026-09-04").map((d) => d.atCloseDate)).toEqual(["2026-09-04"]);
     });
 
     it("shows a deal well past its grace period", () => {
