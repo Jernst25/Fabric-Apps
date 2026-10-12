@@ -1,0 +1,33 @@
+// One row per (deal, add-on date) from AAA-AddOnDate, flagging whether Financials
+// and CapitalStructure each carry at least one record whose ModelDate equals the
+// add-on date. A deal can appear once per fund in AAA-AddOnDate, so rows are
+// collapsed to the deal/date pair and the funds are listed alongside.
+//
+// Only "Add On" financials satisfy the check (both spellings seen in the source are
+// accepted). CapitalStructure has no add-on event type, so any of its records counts.
+EVALUATE
+VAR FinKeys =
+  CALCULATETABLE(
+    SUMMARIZE( Financials, Financials[DealSrmId], Financials[ModelDate] ),
+    Financials[Event] IN { "Add On", "Add-on" }
+  )
+VAR CapKeys = SUMMARIZE( CapitalStructure, CapitalStructure[DealSrmId], CapitalStructure[ModelDate] )
+VAR Pairs =
+  ADDCOLUMNS(
+    SUMMARIZE( 'AAA-AddOnDate', 'AAA-AddOnDate'[EC-Investment Deal], 'AAA-AddOnDate'[Value] ),
+    "FullCode", CALCULATE( MAX( 'AAA-AddOnDate'[Investment Deal Full Code] ) ),
+    "Funds", CALCULATE( CONCATENATEX( VALUES( 'AAA-AddOnDate'[Fund Code] ), 'AAA-AddOnDate'[Fund Code], ", ", 'AAA-AddOnDate'[Fund Code] ) ),
+    "HasFin", ( 'AAA-AddOnDate'[EC-Investment Deal], 'AAA-AddOnDate'[Value] ) IN FinKeys,
+    "HasCap", ( 'AAA-AddOnDate'[EC-Investment Deal], 'AAA-AddOnDate'[Value] ) IN CapKeys
+  )
+RETURN
+SELECTCOLUMNS(
+  Pairs,
+  "DealSrmId",               'AAA-AddOnDate'[EC-Investment Deal],
+  "InvestmentDealFullCode",  [FullCode],
+  "AddOnDate",               'AAA-AddOnDate'[Value],
+  "Funds",                   [Funds],
+  "HasFinancials",           [HasFin],
+  "HasCapitalStructure",     [HasCap]
+)
+ORDER BY [AddOnDate] DESC

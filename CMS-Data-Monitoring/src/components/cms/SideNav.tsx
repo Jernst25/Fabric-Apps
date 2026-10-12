@@ -6,6 +6,8 @@ export interface NavItemDef {
     id: string;
     label: string;
     icon: LucideIcon;
+    /** Short note shown under the label, e.g. to mark a tab that is still being built. */
+    note?: string;
 }
 
 export function SideNav({
@@ -40,7 +42,12 @@ export function SideNav({
                             )}
                         >
                             <Icon className="icon-size-200 shrink-0" />
-                            <span className="flex-1 truncate">{item.label}</span>
+                            <span className="flex-1 min-w-0">
+                                <span className="block truncate">{item.label}</span>
+                                {item.note && (
+                                    <span className="block text-200 font-normal italic text-white/70">{item.note}</span>
+                                )}
+                            </span>
                         </button>
                     );
                 })}

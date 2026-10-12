@@ -133,6 +133,34 @@ export function LogicInfoModal({ onClose }: { onClose: () => void }) {
                             entirely, and one that has already reported is handled by the overdue rules above.
                         </Rule>
                     </Section>
+
+                    <Section title="Add-Ons Monitoring">
+                        <Rule label="What it tracks">
+                            Every add-on date recorded for a deal in the AAA-AddOnDate table. A deal held across several
+                            funds appears once per add-on date, with its funds listed together.
+                        </Rule>
+                        <Rule label="The check">
+                            Each add-on date should have at least one Financials record and at least one Capital
+                            Structure record for the same deal whose <strong>Model Date</strong> equals the add-on date.
+                            Only Financials with the <strong>Add On</strong> event count; a Periodic or At Close statement
+                            on the same date does not. Capital Structure carries no add-on event type, so a record of any
+                            type counts there. Approval state does not matter for either.
+                        </Rule>
+                        <Rule label="Status">
+                            <strong>Missing Financials</strong> or <strong>Missing Capital Structure</strong> when one
+                            side has no matching record, <strong>Missing Both</strong> when neither does, and
+                            {" "}<strong>Complete</strong> otherwise. Complete add-ons are hidden unless Show Complete
+                            is on.
+                        </Rule>
+                        <Rule label="In the KPIs">
+                            Missing Financials and Missing Capital Structure each include add-ons missing both, so the
+                            two can overlap. All counts follow the page filters.
+                        </Rule>
+                        <Rule label="Not included">
+                            No grace period is applied: an add-on is flagged from its add-on date. Days Since shows how
+                            long it has been outstanding.
+                        </Rule>
+                    </Section>
                 </div>
 
                 <div className="flex items-center justify-end px-xl py-l border-t border-border">

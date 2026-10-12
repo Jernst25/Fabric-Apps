@@ -12,11 +12,13 @@ import {
     quarterlyUnapprovedFinancials,
     quarterlyPositionTable,
 } from "@/queries/quarterly";
+import { addOnCoverage } from "@/queries/addons";
 import { useSequentialQueries } from "./use-sequential-queries";
 import { rowsToRecords } from "@/lib/dax";
 import { buildCompanyFlags, detectAnomalies, type Anomaly, type CompanyFlags } from "@/lib/cms/anomaly-rules";
 import { buildOverdue, type OverdueResult } from "@/lib/cms/overdue";
 import { buildQuarterly, DEFAULT_QUARTER_INDEX, type QuarterlyResult } from "@/lib/cms/quarterly";
+import { buildAddOns, type AddOnsResult } from "@/lib/cms/addons";
 
 export interface CmsData {
     isLoading: boolean;
@@ -25,15 +27,16 @@ export interface CmsData {
     companyFlags: Map<string, CompanyFlags>;
     overdue: OverdueResult | null;
     quarterly: QuarterlyResult | null;
+    addOns: AddOnsResult | null;
     quarterIndex: number;
     setQuarterIndex: (i: number) => void;
     refetch: () => Promise<void>;
 }
 
 /**
- * Fetches all 10 DAX queries backing the three CMS tabs, in sequence
- * (the semantic model times out under concurrent query load), and derives
- * the anomaly/overdue/quarterly view models used by both the tabs and the
+ * Fetches every DAX query backing the CMS tabs, in sequence (the semantic
+ * model times out under concurrent query load), and derives the anomaly,
+ * overdue, quarterly and add-on view models used by the tabs and the
  * Executive Snapshot banner.
  */
 export function useCmsData(): CmsData {
@@ -53,6 +56,7 @@ export function useCmsData(): CmsData {
             quarterlyFinancialsApproval(),
             quarterlyUnapprovedFinancials(),
             quarterlyPositionTable(),
+            addOnCoverage(),
         ],
         [],
     );
@@ -62,6 +66,7 @@ export function useCmsData(): CmsData {
         finRes, covRes, blotRes, secRes,
         rosterRes, finPeriodsRes, latestApproverRes, unapprovedPeriodsRes,
         qBlotterRes, qApprovalRes, qUnapprovedRes, qPositionRes,
+        addOnCoverageRes,
     ] = results;
 
     const anomalies = useMemo(() => {
@@ -119,5 +124,11 @@ export function useCmsData(): CmsData {
         );
     }, [qBlotterRes, qApprovalRes, qUnapprovedRes, positionRows, quarterIndex]);
 
-    return { isLoading, error, anomalies, companyFlags, overdue, quarterly, quarterIndex, setQuarterIndex, refetch };
+    // Reuses the overdue roster for deal names, responsible person and flags.
+    const addOns = useMemo(() => {
+        if (addOnCoverageRes?.status !== "success" || rosterRes?.status !== "success") return null;
+        return buildAddOns(rowsToRecords(addOnCoverageRes.table), rowsToRecords(rosterRes.table), positionRows);
+    }, [addOnCoverageRes, rosterRes, positionRows]);
+
+    return { isLoading, error, anomalies, companyFlags, overdue, quarterly, addOns, quarterIndex, setQuarterIndex, refetch };
 }
