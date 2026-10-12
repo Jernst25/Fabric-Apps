@@ -32,3 +32,6 @@ rayfin/.temp/
 *.njsproj
 *.sln
 *.sw?
+
+# Playwright CLI browser-check artifacts
+.playwright-cli/
