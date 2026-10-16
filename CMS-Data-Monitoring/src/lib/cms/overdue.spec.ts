@@ -121,6 +121,44 @@ describe("buildOverdue event handling", () => {
     });
 });
 
+describe("At Close window anchor", () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(TODAY);
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    /** An Unrealized monthly deal with no First Expected date, so At Close anchors the window. */
+    function notLoadedFor(approved: Record<string, unknown>[]) {
+        const roster = [rosterRow({ RealizedUnrealizedStatus: "Unrealized", LastExpectedFinancialsDate: null })];
+        return periodsIn(buildOverdue(roster, approved, [], [], []).notLoaded);
+    }
+
+    // TODAY is 2026-09-09; monthly grace is 30 + 15 days, so 2026-06-30 is the last period due.
+    const APR_TO_JUN = ["2026-04-30", "2026-05-31", "2026-06-30"].map((d) => periodRow(d, "Periodic", "Monthly"));
+
+    it("expects the period ending on the At Close date, and At Close does not cover it", () => {
+        const approved = [periodRow("2026-03-31", "At Close", "Monthly"), ...APR_TO_JUN];
+        expect(notLoadedFor(approved)).toEqual(["2026-03-31"]);
+    });
+
+    it("is satisfied by a Periodic statement on the At Close date", () => {
+        const approved = [
+            periodRow("2026-03-31", "At Close", "Monthly"),
+            periodRow("2026-03-31", "Periodic", "Monthly"),
+            ...APR_TO_JUN,
+        ];
+        expect(notLoadedFor(approved)).toEqual([]);
+    });
+
+    it("starts at the next period-end when At Close falls mid-period", () => {
+        const approved = [periodRow("2026-03-15", "At Close", "Monthly"), periodRow("2026-03-31", "Periodic", "Monthly"), ...APR_TO_JUN];
+        expect(notLoadedFor(approved)).toEqual([]);
+    });
+});
+
 describe("No Financials grace period", () => {
     beforeEach(() => {
         vi.useFakeTimers();

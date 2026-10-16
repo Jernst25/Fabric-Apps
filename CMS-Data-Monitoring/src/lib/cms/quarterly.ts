@@ -1,28 +1,39 @@
-import { asString, truthy } from "@/lib/dax";
-import { buildSwissHeldSet, lastInTeam, secLastInTeam, splitCamel } from "./utils";
+import { asString } from "@/lib/dax";
+import { buildPeriodStatus, type PeriodStatus } from "./overdue";
+import { periodEndAtOrBefore, stepPeriod, toISODate, todayUTC } from "./period-math";
 
-export interface Quarter {
+/**
+ * Financials Status by Fund: every deal's status for one quarter-end, computed by
+ * the Overdue tab's engine (buildPeriodStatus) with the grace period switched off.
+ * This module only picks the selectable quarters and decorates deals with funds.
+ */
+
+export interface QuarterOption {
+    /** Quarter-end date, ISO (e.g. "2026-09-30"). */
+    end: string;
+    /** Display label (e.g. "Q3 2026"). */
     label: string;
-    mo: string;
-    qp: string;
-    eL: string;
-    eD: string;
 }
 
-export const QUARTERS: Quarter[] = [
-    { label: "Q3 2025", mo: "Sep 2025", qp: "Q3 2025", eL: "Sep-25", eD: "2025-09-30" },
-    { label: "Q4 2025", mo: "Dec 2025", qp: "Q4 2025", eL: "Dec-25", eD: "2025-12-31" },
-    { label: "Q1 2026", mo: "Mar 2026", qp: "Q1 2026", eL: "Mar-26", eD: "2026-03-31" },
-    { label: "Q2 2026", mo: "Jun 2026", qp: "Q2 2026", eL: "Jun-26", eD: "2026-06-30" },
-];
-export const DEFAULT_QUARTER_INDEX = 3;
+/**
+ * How many quarter-ends are selectable. Four keeps every option inside the Overdue
+ * tab's 12-period lookback for monthly-reporting deals (12 months), so a monthly
+ * deal is never dropped from an older quarter purely because it fell outside the
+ * lookback. Quarterly deals' lookback (12 quarters) covers these easily.
+ */
+const SELECTABLE_QUARTERS = 4;
 
-export const QEND: Record<string, string> = {
-    "2025-09-30": "Sep-25",
-    "2025-12-31": "Dec-25",
-    "2026-03-31": "Mar-26",
-    "2026-06-30": "Jun-26",
-};
+/** The most recent quarter-ends strictly before `today`, newest first. Rolls forward automatically. */
+export function recentQuarterEnds(today: Date = todayUTC(), count: number = SELECTABLE_QUARTERS): QuarterOption[] {
+    // The quarter-end on or before yesterday: a quarter ending today hasn't finished being reported.
+    let q = periodEndAtOrBefore(new Date(today.getTime() - 86_400_000), "Quarterly");
+    const out: QuarterOption[] = [];
+    for (let i = 0; i < count; i++) {
+        out.push({ end: toISODate(q), label: `Q${Math.floor(q.getUTCMonth() / 3) + 1} ${q.getUTCFullYear()}` });
+        q = stepPeriod(q, "Quarterly", -1);
+    }
+    return out;
+}
 
 export const F2P: Record<string, string> = {
     "ABF SMA": "ABF", "BCSSS": "BCSSS", "CEPB": "CEPB", "DLF": "DLF", "DLF Offs": "DLF Offs",
@@ -56,37 +67,24 @@ export const FCLR: Record<string, [string, string]> = {
     "WHF Inc.": ["#F1F5F9", "#334155"], "WHTAXBLK": ["#F9FAFB", "#6B7280"],
 };
 
-export type QFStatus = "approved" | "not_approved" | "not_loaded" | "skip";
-
-interface BlotterDeal {
-    entity: string;
-    team: string;
-    comment: string | null;
-    exclude: boolean;
-    troubledCredit: boolean;
-    euInvested: boolean;
-    atClose: string;
-}
-
-export interface QFDealView {
-    deal: string;
-    funds: string[];
-    status: QFStatus;
-    comment: string | null;
-    excluded: boolean;
-    troubledCredit: boolean;
-    euInvested: boolean;
-    swissHeld: boolean;
-}
 
 export interface QFDealEntry {
+    dealSrmId: string;
     deal: string;
     funds: string[];
+    realized: boolean;
+    /** Days since the quarter ended. */
+    days: number;
     comment: string | null;
     excluded: boolean;
     troubledCredit: boolean;
     euInvested: boolean;
     swissHeld: boolean;
+}
+
+export interface QFDealView extends QFDealEntry {
+    status: PeriodStatus;
+    person: string;
 }
 
 export interface QFPersonGroup {
@@ -95,58 +93,16 @@ export interface QFPersonGroup {
 }
 
 export interface QuarterlyResult {
+    quarter: QuarterOption;
+    /** Every deal expected to report for the quarter, whatever its status. */
     deals: QFDealView[];
     notLoaded: QFPersonGroup[];
     notApproved: QFPersonGroup[];
-    dealsInQuarter: number;
-    notLoadedCount: number;
-    notApprovedCount: number;
-    quarterEndDate: string;
+    /** Fund display names held by at least one deal in the quarter, for the fund filter. */
     funds: string[];
 }
 
-function buildBlotterDeals(rawBlotter: Record<string, unknown>[]): BlotterDeal[] {
-    return rawBlotter.map((r) => ({
-        entity: asString(r.EntityName),
-        team: asString(r.DealTeam),
-        comment: asString(r.Comment) || null,
-        exclude: truthy(r.ExcludeFromReporting),
-        troubledCredit: truthy(r.TroubledCredit),
-        euInvested: truthy(r["EU Invested"]),
-        atClose: asString(r.AtCloseDate),
-    }));
-}
-
-function buildFinMap(rawApproval: Record<string, unknown>[]): {
-    finMap: Set<string>;
-    approverByEntity: Map<string, string>;
-} {
-    const finMap = new Set<string>();
-    const approverByEntity = new Map<string, string>();
-    for (const r of rawApproval) {
-        const entity = asString(r.EntityName);
-        const period = asString(r.Period);
-        const approved = asString(r.Approved);
-        const approver = asString(r.LatestApprover);
-        if (approved === "Approved") finMap.add(`${entity}||${period}`);
-        if (entity && approver && !approverByEntity.has(entity)) {
-            approverByEntity.set(entity, splitCamel(approver));
-        }
-    }
-    return { finMap, approverByEntity };
-}
-
-function buildUnapprovedSet(rawUnapproved: Record<string, unknown>[]): Set<string> {
-    const s = new Set<string>();
-    for (const r of rawUnapproved) {
-        const entity = asString(r.EntityName);
-        const asOfDate = asString(r.AsOfDate);
-        const qEnd = QEND[asOfDate];
-        if (entity && qEnd) s.add(`${entity}||${qEnd}`);
-    }
-    return s;
-}
-
+/** DealSrmId -> fund display names, from funded positions (same Position Table query the Swiss Held flag uses). */
 function buildPosMap(rawPosition: Record<string, unknown>[]): Map<string, string[]> {
     const m = new Map<string, string[]>();
     for (const r of rawPosition) {
@@ -161,91 +117,61 @@ function buildPosMap(rawPosition: Record<string, unknown>[]): Map<string, string
     return m;
 }
 
-function qfStatus(
-    deal: BlotterDeal,
-    quarter: Quarter,
-    finMap: Set<string>,
-    unapprSet: Set<string>,
-): QFStatus {
-    if (deal.atClose && deal.atClose > quarter.eD) return "skip";
-    if (finMap.has(`${deal.entity}||${quarter.mo}`) || finMap.has(`${deal.entity}||${quarter.qp}`)) return "approved";
-    if (unapprSet.has(`${deal.entity}||${quarter.eL}`)) return "not_approved";
-    return "not_loaded";
+function groupByPerson(deals: QFDealView[], status: PeriodStatus): QFPersonGroup[] {
+    const byPerson = new Map<string, QFDealEntry[]>();
+    for (const d of deals) {
+        if (d.status !== status) continue;
+        if (!byPerson.has(d.person)) byPerson.set(d.person, []);
+        byPerson.get(d.person)!.push({
+            dealSrmId: d.dealSrmId,
+            deal: d.deal,
+            funds: d.funds,
+            realized: d.realized,
+            days: d.days,
+            comment: d.comment,
+            excluded: d.excluded,
+            troubledCredit: d.troubledCredit,
+            euInvested: d.euInvested,
+            swissHeld: d.swissHeld,
+        });
+    }
+    return [...byPerson.entries()]
+        .map(([person, ds]) => ({ person, deals: ds.sort((a, b) => a.deal.localeCompare(b.deal)) }))
+        .sort((a, b) => b.deals.length - a.deals.length || a.person.localeCompare(b.person));
 }
 
 export function buildQuarterly(
-    quarterIndex: number,
-    rawBlotter: Record<string, unknown>[],
-    rawApproval: Record<string, unknown>[],
+    quarter: QuarterOption,
+    rawRoster: Record<string, unknown>[],
+    rawFinPeriods: Record<string, unknown>[],
+    rawLatestApprover: Record<string, unknown>[],
     rawUnapproved: Record<string, unknown>[],
     rawPosition: Record<string, unknown>[],
 ): QuarterlyResult {
-    const quarter = QUARTERS[quarterIndex] ?? QUARTERS[DEFAULT_QUARTER_INDEX];
-    const blotterDeals = buildBlotterDeals(rawBlotter);
-    const { finMap, approverByEntity } = buildFinMap(rawApproval);
-    const unapprSet = buildUnapprovedSet(rawUnapproved);
     const posMap = buildPosMap(rawPosition);
-    const swissHeldSet = buildSwissHeldSet(rawPosition);
-
-    const dealsSrmByEntity = new Map<string, string>();
-    for (const r of rawBlotter) {
-        const entity = asString(r.EntityName);
-        const srmId = asString(r.DealSrmId);
-        if (entity && srmId) dealsSrmByEntity.set(entity, srmId);
-    }
-
-    const deals: QFDealView[] = blotterDeals.map((d) => {
-        const srmId = dealsSrmByEntity.get(d.entity) ?? "";
-        return {
-            deal: d.entity,
-            funds: posMap.get(srmId) ?? [],
-            status: qfStatus(d, quarter, finMap, unapprSet),
-            comment: d.comment,
-            excluded: d.exclude,
-            troubledCredit: d.troubledCredit,
-            euInvested: d.euInvested,
-            swissHeld: swissHeldSet.has(srmId),
-        };
-    });
-
-    // ExcludeFromReporting no longer hides a deal — it's still reconciled and
-    // shown, just flagged. Only "skip" (not yet active at quarter-end) is hidden.
-    const visible = deals.filter((d) => d.status !== "skip");
-    const allFunds = [...new Set(visible.flatMap((d) => d.funds))].sort();
-
-    function group(status: QFStatus, personOf: (d: BlotterDeal) => string): QFPersonGroup[] {
-        const byPerson = new Map<string, QFDealEntry[]>();
-        for (const d of blotterDeals) {
-            const view = deals.find((v) => v.deal === d.entity);
-            if (!view || view.status !== status) continue;
-            const person = personOf(d) || "(Unassigned)";
-            if (!byPerson.has(person)) byPerson.set(person, []);
-            byPerson.get(person)!.push({
-                deal: d.entity,
-                funds: view.funds,
-                comment: d.comment,
-                excluded: d.exclude,
-                troubledCredit: d.troubledCredit,
-                euInvested: d.euInvested,
-                swissHeld: view.swissHeld,
-            });
-        }
-        return [...byPerson.entries()]
-            .map(([person, ds]) => ({ person, deals: ds }))
-            .sort((a, b) => b.deals.length - a.deals.length);
-    }
-
-    const notLoaded = group("not_loaded", (d) => lastInTeam(d.team));
-    const notApproved = group("not_approved", (d) => approverByEntity.get(d.entity) || secLastInTeam(d.team));
+    const deals: QFDealView[] = buildPeriodStatus(
+        quarter.end, rawRoster, rawFinPeriods, rawLatestApprover, rawUnapproved, rawPosition,
+    ).map((d) => ({
+        dealSrmId: d.dealSrmId,
+        deal: d.deal,
+        funds: posMap.get(d.dealSrmId) ?? [],
+        realized: d.realized,
+        days: d.days,
+        comment: d.comment,
+        excluded: d.excluded,
+        troubledCredit: d.troubledCredit,
+        euInvested: d.euInvested,
+        swissHeld: d.swissHeld,
+        status: d.status,
+        person: d.person,
+    }));
+    deals.sort((a, b) => a.deal.localeCompare(b.deal));
 
     return {
-        deals: visible,
-        notLoaded,
-        notApproved,
-        dealsInQuarter: visible.length,
-        notLoadedCount: visible.filter((d) => d.status === "not_loaded").length,
-        notApprovedCount: visible.filter((d) => d.status === "not_approved").length,
-        quarterEndDate: quarter.eD,
-        funds: allFunds,
+        quarter,
+        deals,
+        notLoaded: groupByPerson(deals, "Not Loaded"),
+        notApproved: groupByPerson(deals, "Not Approved"),
+        funds: [...new Set(deals.flatMap((d) => d.funds))].sort(),
     };
 }

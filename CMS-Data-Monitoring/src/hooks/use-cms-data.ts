@@ -6,18 +6,13 @@ import {
     overdueLatestApprover,
     overdueUnapprovedPeriods,
 } from "@/queries/overdue";
-import {
-    quarterlyDealBlotterUnrealized,
-    quarterlyFinancialsApproval,
-    quarterlyUnapprovedFinancials,
-    quarterlyPositionTable,
-} from "@/queries/quarterly";
+import { quarterlyPositionTable } from "@/queries/quarterly";
 import { addOnCoverage } from "@/queries/addons";
 import { useSequentialQueries } from "./use-sequential-queries";
 import { rowsToRecords } from "@/lib/dax";
 import { buildCompanyFlags, detectAnomalies, type Anomaly, type CompanyFlags } from "@/lib/cms/anomaly-rules";
 import { buildOverdue, type OverdueResult } from "@/lib/cms/overdue";
-import { buildQuarterly, DEFAULT_QUARTER_INDEX, type QuarterlyResult } from "@/lib/cms/quarterly";
+import { buildQuarterly, recentQuarterEnds, type QuarterOption, type QuarterlyResult } from "@/lib/cms/quarterly";
 import { buildAddOns, type AddOnsResult } from "@/lib/cms/addons";
 
 export interface CmsData {
@@ -28,8 +23,10 @@ export interface CmsData {
     overdue: OverdueResult | null;
     quarterly: QuarterlyResult | null;
     addOns: AddOnsResult | null;
-    quarterIndex: number;
-    setQuarterIndex: (i: number) => void;
+    /** Selectable quarters, newest first; derived from today's date. */
+    quarterOptions: QuarterOption[];
+    quarter: QuarterOption;
+    setQuarter: (q: QuarterOption) => void;
     refetch: () => Promise<void>;
 }
 
@@ -40,7 +37,8 @@ export interface CmsData {
  * Executive Snapshot banner.
  */
 export function useCmsData(): CmsData {
-    const [quarterIndex, setQuarterIndex] = useState(DEFAULT_QUARTER_INDEX);
+    const quarterOptions = useMemo(() => recentQuarterEnds(), []);
+    const [quarter, setQuarter] = useState<QuarterOption>(() => quarterOptions[0]);
 
     const specs = useMemo(
         () => [
@@ -52,9 +50,6 @@ export function useCmsData(): CmsData {
             overdueFinancialsPeriods(),
             overdueLatestApprover(),
             overdueUnapprovedPeriods(),
-            quarterlyDealBlotterUnrealized(),
-            quarterlyFinancialsApproval(),
-            quarterlyUnapprovedFinancials(),
             quarterlyPositionTable(),
             addOnCoverage(),
         ],
@@ -65,7 +60,7 @@ export function useCmsData(): CmsData {
     const [
         finRes, covRes, blotRes, secRes,
         rosterRes, finPeriodsRes, latestApproverRes, unapprovedPeriodsRes,
-        qBlotterRes, qApprovalRes, qUnapprovedRes, qPositionRes,
+        qPositionRes,
         addOnCoverageRes,
     ] = results;
 
@@ -111,18 +106,25 @@ export function useCmsData(): CmsData {
         );
     }, [rosterRes, finPeriodsRes, latestApproverRes, unapprovedPeriodsRes, positionRows]);
 
+    // Same four overdue queries as the Overdue tab; only the grace period differs (see buildPeriodStatus).
     const quarterly = useMemo(() => {
-        if (qBlotterRes?.status !== "success" || qApprovalRes?.status !== "success" || qUnapprovedRes?.status !== "success") {
+        if (
+            rosterRes?.status !== "success" ||
+            finPeriodsRes?.status !== "success" ||
+            latestApproverRes?.status !== "success" ||
+            unapprovedPeriodsRes?.status !== "success"
+        ) {
             return null;
         }
         return buildQuarterly(
-            quarterIndex,
-            rowsToRecords(qBlotterRes.table),
-            rowsToRecords(qApprovalRes.table),
-            rowsToRecords(qUnapprovedRes.table),
+            quarter,
+            rowsToRecords(rosterRes.table),
+            rowsToRecords(finPeriodsRes.table),
+            rowsToRecords(latestApproverRes.table),
+            rowsToRecords(unapprovedPeriodsRes.table),
             positionRows,
         );
-    }, [qBlotterRes, qApprovalRes, qUnapprovedRes, positionRows, quarterIndex]);
+    }, [rosterRes, finPeriodsRes, latestApproverRes, unapprovedPeriodsRes, positionRows, quarter]);
 
     // Reuses the overdue roster for deal names, responsible person and flags.
     const addOns = useMemo(() => {
@@ -130,5 +132,5 @@ export function useCmsData(): CmsData {
         return buildAddOns(rowsToRecords(addOnCoverageRes.table), rowsToRecords(rosterRes.table), positionRows);
     }, [addOnCoverageRes, rosterRes, positionRows]);
 
-    return { isLoading, error, anomalies, companyFlags, overdue, quarterly, addOns, quarterIndex, setQuarterIndex, refetch };
+    return { isLoading, error, anomalies, companyFlags, overdue, quarterly, addOns, quarterOptions, quarter, setQuarter, refetch };
 }

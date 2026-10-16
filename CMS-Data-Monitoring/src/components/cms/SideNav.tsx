@@ -20,7 +20,7 @@ export function SideNav({
     onSelect: (id: string) => void;
 }) {
     return (
-        <nav className="w-[252px] shrink-0 bg-[color:var(--color-foreground)] flex flex-col">
+        <nav className="w-[252px] shrink-0 bg-[color:var(--color-chrome)] border-r border-border flex flex-col">
             <div className="px-l pt-l pb-m border-b border-white/15">
                 <HigMark />
                 <div className="mt-m text-300 font-bold tracking-wide text-white">CMS DATA MONITORING SYSTEM</div>
@@ -37,7 +37,7 @@ export function SideNav({
                             className={cn(
                                 "w-full flex items-center gap-m rounded-sm px-m py-m text-300 font-medium text-left transition-colors",
                                 active
-                                    ? "bg-primary text-white"
+                                    ? "bg-primary text-primary-foreground"
                                     : "text-white/75 hover:bg-white/10 hover:text-white",
                             )}
                         >
@@ -45,14 +45,14 @@ export function SideNav({
                             <span className="flex-1 min-w-0">
                                 <span className="block truncate">{item.label}</span>
                                 {item.note && (
-                                    <span className="block text-200 font-normal italic text-white/70">{item.note}</span>
+                                    <span className="block text-200 font-normal italic opacity-80">{item.note}</span>
                                 )}
                             </span>
                         </button>
                     );
                 })}
             </div>
-            <div className="px-l py-l border-t border-white/15 text-200 leading-400 text-white/45">
+            <div className="px-l py-l border-t border-white/15 text-200 leading-400 text-white/55">
                 WhiteHorse Direct Lending Portfolio
             </div>
         </nav>

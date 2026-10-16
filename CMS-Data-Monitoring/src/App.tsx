@@ -22,7 +22,7 @@ const TAB_META: Record<TabId, { eyebrow: string; title: string }> = {
 
 function App() {
     const [activeTab, setActiveTab] = useState<TabId>("executive");
-    const { isLoading, error, anomalies, companyFlags, overdue, quarterly, addOns, quarterIndex, setQuarterIndex, refetch } = useCmsData();
+    const { isLoading, error, anomalies, companyFlags, overdue, quarterly, addOns, quarterOptions, quarter, setQuarter, refetch } = useCmsData();
 
     const ready = anomalies && overdue && quarterly && addOns;
     const activeMeta = TAB_META[activeTab];
@@ -30,7 +30,7 @@ function App() {
     const navItems: NavItemDef[] = [
         { id: "executive", label: "Executive Summary", icon: PieChart },
         { id: "overdue", label: "Overdue Financials", icon: Smartphone },
-        { id: "quarterly", label: "Financials Status by Fund", icon: Wallet },
+        { id: "quarterly", label: "Financials Status by Fund", icon: Wallet, note: "Under development" },
         { id: "anomaly", label: "Data Anomaly Board", icon: Radar },
         { id: "addons", label: "Add-Ons Monitoring", icon: PackagePlus, note: "Under development" },
     ];
@@ -54,7 +54,7 @@ function App() {
                                 )}
                                 {activeTab === "overdue" && <OverdueTab data={overdue} />}
                                 {activeTab === "quarterly" && (
-                                    <QuarterlyTab data={quarterly} quarterIndex={quarterIndex} setQuarterIndex={setQuarterIndex} />
+                                    <QuarterlyTab data={quarterly} quarterOptions={quarterOptions} quarter={quarter} setQuarter={setQuarter} />
                                 )}
                                 {activeTab === "anomaly" && <AnomalyBoard anomalies={anomalies} companyFlags={companyFlags} />}
                                 {activeTab === "addons" && <AddOnsTab data={addOns} />}

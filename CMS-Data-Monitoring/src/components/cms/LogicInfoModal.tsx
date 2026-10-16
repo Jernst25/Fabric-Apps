@@ -76,7 +76,7 @@ export function LogicInfoModal({ onClose }: { onClose: () => void }) {
                             monthly / 45 quarterly), plus a 15-day buffer, have all passed.
                         </Rule>
                         <Rule label="Period window">
-                            Starts at the First Expected Financials Date; if unset, the period after At Close; if
+                            Starts at the First Expected Financials Date; if unset, the period same as or after At Close; if
                             neither, the earliest filing on record. Ends at the most recent period past its grace,
                             capped at the Last Expected Financials Date for Realized deals. Limited to the last 12
                             periods.
@@ -92,7 +92,9 @@ export function LogicInfoModal({ onClose }: { onClose: () => void }) {
                         </Rule>
                         <Rule label="Filing types">
                             <strong>Periodic</strong> and <strong>At Exit</strong> statements satisfy their period.{" "}
-                            <strong>At Close</strong> anchors the start of the window. <strong>Add-on</strong> and{" "}
+                            <strong>At Close</strong> anchors the start of the window but does not satisfy a period
+                            itself: when At Close falls on a period-end, that period still needs its own Periodic
+                            statement. <strong>Add-on</strong> and{" "}
                             <strong>Legacy At Close</strong> records are ignored everywhere: they are supplemental or
                             superseded entries, not a company’s recurring reporting.
                         </Rule>
@@ -131,6 +133,57 @@ export function LogicInfoModal({ onClose }: { onClose: () => void }) {
                         <Rule label="Not included">
                             Realized deals. A realized deal with no Last Expected Financials Date is out of scope
                             entirely, and one that has already reported is handled by the overdue rules above.
+                        </Rule>
+                    </Section>
+
+                    <Section title="Financials Status by Fund">
+                        <Rule label="What it shows">
+                            Every deal expected to report for one quarter-end, with its status for that quarter and
+                            the funds that hold it. This tab is under development.
+                        </Rule>
+                        <Rule label="Same rules as Overdue">
+                            Uses the same data and rules as Overdue Financials: the same deals in scope, cadence,
+                            period window, filing types and responsible people. A deal appears for a quarter only when
+                            that quarter-end falls inside its period window. Monthly deals are graded on the quarter's
+                            last month-end.
+                        </Rule>
+                        <Rule label="No grace period">
+                            The one difference from Overdue Financials: a quarter is due as soon as it ends. A statement
+                            not yet filed shows as Not Loaded even while the Overdue tab still considers it within its
+                            grace period, so the most recent quarter fills in over the weeks after it closes.
+                        </Rule>
+                        <Rule label="Status">
+                            <strong>Approved</strong> when an approved Periodic or At Exit statement is filed for the
+                            quarter-end. <strong>Not Approved</strong> when one is filed but not yet approved, or the
+                            deal's At Close statement on that date is unapproved. <strong>Not Loaded</strong> when no
+                            Periodic or At Exit statement is filed; an At Close statement alone does not count. If a
+                            deal qualifies for more than one, Not Loaded takes precedence over Not Approved.
+                        </Rule>
+                        <Rule label="Who it goes to">
+                            Not Loaded deals are listed under the last named deal professional, falling back to the
+                            last name in the deal team. Not Approved deals are listed under the most recent approver
+                            on record.
+                        </Rule>
+                        <Rule label="Quarters">
+                            The four most recent completed quarter-ends, rolling forward automatically. Four keeps
+                            every option inside the 12-period window for monthly deals.
+                        </Rule>
+                        <Rule label="Funds">
+                            Funds come from the Position Table, counting only funded positions of Unrealized deals,
+                            so Realized deals show no funds and do not count toward Funds Affected. Each deal's funds
+                            are collapsed under its row and expand on click.
+                        </Rule>
+                        <Rule label="In the KPIs">
+                            <strong>Deals in Quarter</strong> counts every deal expected to report for the quarter,
+                            with how many are approved. <strong>Not Loaded</strong> and{" "}
+                            <strong>Not Approved</strong> count the deals listed below them.{" "}
+                            <strong>Funds Affected</strong> counts the distinct funds holding at least one Not Loaded
+                            or Not Approved deal; a fund counts once however many of its deals are outstanding. All
+                            follow the page filters, and clicking Not Loaded or Not Approved shows only that list.
+                        </Rule>
+                        <Rule label="Not included">
+                            Deals with no financials loaded at all: they have no period window, so they appear only in
+                            the New Deals with No Financials list on the Overdue tab.
                         </Rule>
                     </Section>
 
