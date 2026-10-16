@@ -63,7 +63,7 @@ export function EmailModal({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[color:var(--color-foreground)]/40 p-l"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[color:var(--color-overlay)]/50 p-l"
             onClick={(e) => e.target === e.currentTarget && onClose()}
         >
             <div
@@ -83,7 +83,7 @@ export function EmailModal({
                     <button
                         onClick={onClose}
                         aria-label="Close"
-                        className="rounded-sm p-xs hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+                        className="rounded-sm p-xs hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
                     >
                         <X className="icon-size-300" />
                     </button>
@@ -98,7 +98,9 @@ export function EmailModal({
                     </div>
 
                     <div
-                        className="rounded-sm border border-border p-l bg-background"
+                        // The email body carries fixed light-theme colors (it is what recipients see), so the
+                        // preview is always shown on white rather than the themed background.
+                        className="rounded-sm border border-border p-l bg-white"
                         dangerouslySetInnerHTML={{ __html: html }}
                     />
                 </div>

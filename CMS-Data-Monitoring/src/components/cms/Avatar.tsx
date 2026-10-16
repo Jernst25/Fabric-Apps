@@ -5,7 +5,7 @@ const PALETTE = [
     "#166534", // green
     "#1D4ED8", // blue
     "#7C4A1E", // brown
-    "#B7791F", // gold
+    "#8F5D12", // gold (darkened so white initials pass 4.5:1)
     "#374151", // slate
     "#0E7490", // teal
     "#6B21A8", // purple

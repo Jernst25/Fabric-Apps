@@ -27,6 +27,14 @@
   --color-status-approved-bg:     #DCFCE7;
   --color-alert:    #92400E;
   --color-alert-bg: #FFF7ED;
+
+  /* App chrome — the side nav and the Executive Snapshot banner stay dark navy in
+     both themes, so they get their own surface rather than borrowing --color-foreground
+     (which flips to white in dark mode and would leave their white text invisible). */
+  --color-chrome:            #0C1B2E;
+  --color-chrome-foreground: #ffffff;
+  /* Modal backdrop tint. */
+  --color-overlay:           #0C1B2E;
 }
 
 @theme {
@@ -159,7 +167,9 @@
     --color-popover: #122A46;
     --color-popover-foreground: #ffffff;
 
-    --color-primary: #4A90D9;
+    /* Light enough to read as link/label text on every dark surface (>= 4.5:1 on card
+       and muted). White text does not pass on it, so pair it with primary-foreground. */
+    --color-primary: #64A3E6;
     --color-primary-foreground: #0C1B2E;
 
     --color-secondary: #16324F;
@@ -176,10 +186,10 @@
 
     --color-border: #26405E;
     --color-input: #26405E;
-    --color-ring: #4A90D9;
+    --color-ring: #64A3E6;
 
-    --color-brand:            #4A90D9;
-    --color-brand-foreground: #4A90D9;
+    --color-brand:            #64A3E6;
+    --color-brand-foreground: #64A3E6;
     --color-hover:            #16324F;
 
     --color-sev-high:      #FCA5A5;
@@ -196,6 +206,11 @@
     --color-status-approved-bg:     #103A20;
     --color-alert:    #FCD34D;
     --color-alert-bg: #3A2A0F;
+
+    /* Darker than the page background so the nav and banner still stand apart from it. */
+    --color-chrome:            #06101C;
+    --color-chrome-foreground: #ffffff;
+    --color-overlay:           #000000;
   }
 }
 

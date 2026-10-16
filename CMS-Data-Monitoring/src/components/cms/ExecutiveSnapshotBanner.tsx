@@ -32,7 +32,7 @@ export function ExecutiveSnapshotBanner({
     const maxPerson = personWithMaxDays(overdue);
 
     return (
-        <div className="rounded-sm bg-[color:var(--color-foreground)] border-l-4 border-accent px-xl py-l flex flex-wrap items-center justify-between gap-l">
+        <div className="rounded-sm bg-[color:var(--color-chrome)] border-l-4 border-accent px-xl py-l flex flex-wrap items-center justify-between gap-l">
             <div className="max-w-[640px]">
                 <div className="text-200 font-bold uppercase tracking-wide text-accent mb-xs">Executive Snapshot</div>
                 <p className="text-300 text-white leading-400">
