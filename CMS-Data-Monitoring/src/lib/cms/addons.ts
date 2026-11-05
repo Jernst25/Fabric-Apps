@@ -5,8 +5,10 @@ import { daysBetween, parseISODate, toISODate, todayUTC } from "./period-math";
 /**
  * Add-on monitoring: every add-on date recorded for a deal in AAA-AddOnDate is
  * expected to have both Financials and CapitalStructure records whose ModelDate
- * equals that add-on date. Only "Add On" financials count; CapitalStructure has no
- * add-on event type, so any of its records counts. The matching itself happens in
+ * equals that add-on date. Only approved "Add On" financials from
+ * vw_financials_ApprovedUnapproved count (matched to the deal by EntityId via
+ * DealBlotter); CapitalStructure has no add-on event type, so any of its records
+ * counts. The matching itself happens in
  * queries/addons/addon-coverage.dax — this module only grades and decorates it.
  */
 

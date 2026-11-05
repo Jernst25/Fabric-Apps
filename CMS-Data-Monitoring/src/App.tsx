@@ -30,9 +30,9 @@ function App() {
     const navItems: NavItemDef[] = [
         { id: "executive", label: "Executive Summary", icon: PieChart },
         { id: "overdue", label: "Overdue Financials", icon: Smartphone },
-        { id: "quarterly", label: "Financials Status by Fund", icon: Wallet, note: "Under development" },
-        { id: "anomaly", label: "Data Anomaly Board", icon: Radar },
-        { id: "addons", label: "Add-Ons Monitoring", icon: PackagePlus, note: "Under development" },
+        { id: "quarterly", label: "Financials Status by Fund", icon: Wallet },
+        { id: "anomaly", label: "Data Anomaly Board", icon: Radar, note: "Under development" },
+        { id: "addons", label: "Add-Ons Monitoring", icon: PackagePlus },
     ];
 
     return (

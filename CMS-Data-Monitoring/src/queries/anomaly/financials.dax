@@ -1,17 +1,27 @@
+// Approved financials for the anomaly rules, read from vw_financials_ApprovedUnapproved
+// (the app's only Financials source). Only the rows the rules consume are pulled:
+// Quarterly series (rules 1-10) and At Close values of any period type (rule 9).
+// DateKey is rebuilt as yyyymmdd of AsOfDate, matching the old Financials[_DateKey].
 EVALUATE SELECTCOLUMNS(
   CALCULATETABLE(
-    Financials,
-    Financials[Level0] IN {
+    vw_financials_ApprovedUnapproved,
+    vw_financials_ApprovedUnapproved[Approved] = "1",
+    vw_financials_ApprovedUnapproved[Level0] IN {
       "TTM Adj EBITDA","TTM WH Adj EBITDA","Revenue",
       "Net Leverage At Face","Net Leverage Through Class At Face",
       "Interest Coverage","FCCR","EV Multiple"
-    }
+    },
+    FILTER(
+      ALL( vw_financials_ApprovedUnapproved[PeriodType], vw_financials_ApprovedUnapproved[Event] ),
+      vw_financials_ApprovedUnapproved[PeriodType] = "Quarterly"
+        || vw_financials_ApprovedUnapproved[Event] = "At Close"
+    )
   ),
-  "EntityName",  Financials[EntityName],
-  "Period",      Financials[Period],
-  "DateKey",     Financials[_DateKey],
-  "PeriodType",  Financials[PeriodType],
-  "Event",       Financials[Event],
-  "Level0",      Financials[Level0],
-  "Value",       Financials[Value]
+  "EntityName",  vw_financials_ApprovedUnapproved[EntityName],
+  "Period",      vw_financials_ApprovedUnapproved[Period],
+  "DateKey",     FORMAT( vw_financials_ApprovedUnapproved[AsOfDate], "yyyyMMdd" ),
+  "PeriodType",  vw_financials_ApprovedUnapproved[PeriodType],
+  "Event",       vw_financials_ApprovedUnapproved[Event],
+  "Level0",      vw_financials_ApprovedUnapproved[Level0],
+  "Value",       vw_financials_ApprovedUnapproved[Value]
 )

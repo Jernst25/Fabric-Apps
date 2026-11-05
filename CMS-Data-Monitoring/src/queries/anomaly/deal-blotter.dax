@@ -1,11 +1,24 @@
-EVALUATE SELECTCOLUMNS(DealBlotter,
+// EntityNotInFinancials is computed here, not read from the model's DealBlotter column
+// (which looks up 'Financials - DF' by EntityName). It returns the entity name when the
+// deal's EntityId has no approved rows in vw_financials_ApprovedUnapproved, else blank.
+EVALUATE
+VAR ApprovedEntities =
+  SELECTCOLUMNS(
+    CALCULATETABLE(
+      VALUES( vw_financials_ApprovedUnapproved[EntityId] ),
+      vw_financials_ApprovedUnapproved[Approved] = "1"
+    ),
+    "EntityId", vw_financials_ApprovedUnapproved[EntityId] & ""
+  )
+RETURN
+SELECTCOLUMNS(DealBlotter,
   "EntityName",             DealBlotter[EntityName],
   "DealSrmId",              DealBlotter[DealSrmId],
   "Comment",                DealBlotter[Comment],
   "LastModifiedDate",       DealBlotter[LastModifiedDate],
   "RealizedUnrealizedStatus", DealBlotter[Realized/Unrealized],
   "ExcludeFromReporting",   DealBlotter[ExcludeFromReporting],
-  "EntityNotInFinancials",  DealBlotter[EntityNotInFinancials],
+  "EntityNotInFinancials",  IF( DealBlotter[EntityId] & "" IN ApprovedEntities, BLANK(), DealBlotter[EntityName] ),
   "InvestmentDealFullCode", DealBlotter[InvestmentDeal-Issuer.Investment Deal full Code],
   "TroubledCredit",         DealBlotter[TroubledCredit],
   "EUInvested",             DealBlotter[EU Invested]

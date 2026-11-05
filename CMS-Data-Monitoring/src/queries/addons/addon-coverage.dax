@@ -3,13 +3,31 @@
 // add-on date. A deal can appear once per fund in AAA-AddOnDate, so rows are
 // collapsed to the deal/date pair and the funds are listed alongside.
 //
-// Only "Add On" financials satisfy the check (both spellings seen in the source are
-// accepted). CapitalStructure has no add-on event type, so any of its records counts.
+// Financials come from vw_financials_ApprovedUnapproved (the app's only Financials
+// source): only approved "Add On" rows satisfy the check (both spellings seen in the
+// source are accepted). The view has no DealSrmId, so the deal is mapped to its
+// EntityId(s) through DealBlotter. CapitalStructure has no add-on event type, so any
+// of its records counts.
 EVALUATE
 VAR FinKeys =
   CALCULATETABLE(
-    SUMMARIZE( Financials, Financials[DealSrmId], Financials[ModelDate] ),
-    Financials[Event] IN { "Add On", "Add-on" }
+    SUMMARIZE( vw_financials_ApprovedUnapproved, vw_financials_ApprovedUnapproved[EntityId], vw_financials_ApprovedUnapproved[ModelDate] ),
+    vw_financials_ApprovedUnapproved[Approved] = "1",
+    vw_financials_ApprovedUnapproved[Event] IN { "Add On", "Add-on" }
+  )
+VAR DealEntities =
+  FILTER(
+    SUMMARIZE( DealBlotter, DealBlotter[DealSrmId], DealBlotter[EntityId] ),
+    NOT ISBLANK( DealBlotter[EntityId] )
+  )
+VAR FinDealKeys =
+  SELECTCOLUMNS(
+    NATURALINNERJOIN(
+      SELECTCOLUMNS( DealEntities, "DealSrmId", DealBlotter[DealSrmId] & "", "EntityId", DealBlotter[EntityId] & "" ),
+      SELECTCOLUMNS( FinKeys, "EntityId", vw_financials_ApprovedUnapproved[EntityId] & "", "ModelDate", vw_financials_ApprovedUnapproved[ModelDate] )
+    ),
+    "DealSrmId", [DealSrmId],
+    "ModelDate", [ModelDate]
   )
 VAR CapKeys = SUMMARIZE( CapitalStructure, CapitalStructure[DealSrmId], CapitalStructure[ModelDate] )
 VAR Pairs =
@@ -17,7 +35,7 @@ VAR Pairs =
     SUMMARIZE( 'AAA-AddOnDate', 'AAA-AddOnDate'[EC-Investment Deal], 'AAA-AddOnDate'[Value] ),
     "FullCode", CALCULATE( MAX( 'AAA-AddOnDate'[Investment Deal Full Code] ) ),
     "Funds", CALCULATE( CONCATENATEX( VALUES( 'AAA-AddOnDate'[Fund Code] ), 'AAA-AddOnDate'[Fund Code], ", ", 'AAA-AddOnDate'[Fund Code] ) ),
-    "HasFin", ( 'AAA-AddOnDate'[EC-Investment Deal], 'AAA-AddOnDate'[Value] ) IN FinKeys,
+    "HasFin", ( 'AAA-AddOnDate'[EC-Investment Deal], 'AAA-AddOnDate'[Value] ) IN FinDealKeys,
     "HasCap", ( 'AAA-AddOnDate'[EC-Investment Deal], 'AAA-AddOnDate'[Value] ) IN CapKeys
   )
 RETURN

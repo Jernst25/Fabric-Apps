@@ -53,8 +53,17 @@ function PresenceCell({ present }: { present: boolean }) {
     );
 }
 
-function Badge({ className, children }: { className: string; children: string }) {
-    return <span className={cn("text-200 rounded px-s py-xxs font-medium whitespace-nowrap", className)}>{children}</span>;
+type BadgeSize = "default" | "compact" | "tag";
+
+const BADGE_SIZE: Record<BadgeSize, string> = {
+    default: "text-200 px-s py-xxs",
+    compact: "text-100 px-xs py-xxs",
+    // Deal-name flags (Swiss Held, Not On Blotter, ...): smallest, so they sit beside the name without crowding it.
+    tag: "text-[9px] leading-[12px] px-xxs py-0 tracking-wide",
+};
+
+function Badge({ className, children, size = "default" }: { className: string; children: string; size?: BadgeSize }) {
+    return <span className={cn(BADGE_SIZE[size], "rounded font-medium whitespace-nowrap", className)}>{children}</span>;
 }
 
 export function AddOnsTab({ data }: { data: AddOnsResult }) {
@@ -95,6 +104,9 @@ export function AddOnsTab({ data }: { data: AddOnsResult }) {
     );
 
     const rows = useMemo(() => filtered.filter((d) => matchesIsolate(d, isolate, showComplete)), [filtered, isolate, showComplete]);
+    // Deals with no Deal Blotter record are listed in their own section below the main table.
+    const blotterRows = useMemo(() => rows.filter((d) => d.inBlotter), [rows]);
+    const offBlotterRows = useMemo(() => rows.filter((d) => !d.inBlotter), [rows]);
 
     const kpis = useMemo(() => {
         const flagged = filtered.filter((d) => d.status !== "Complete");
@@ -176,76 +188,115 @@ export function AddOnsTab({ data }: { data: AddOnsResult }) {
             {rows.length === 0 ? (
                 <EmptyState message="No add-ons match the current filters." />
             ) : (
-                <div className="rounded-sm border border-border bg-card overflow-hidden">
-                    <div className="px-l py-m border-b border-border">
-                        <h3 className="text-400 font-semibold">Add-On Coverage</h3>
-                        <p className="text-200 text-muted-foreground mt-xxs">
-                            Each add-on date in AAA-AddOnDate should have Add On financials and Capital Structure records
-                            with a Model Date equal to it. Approval state does not matter.
-                        </p>
-                    </div>
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-300">
-                            <thead>
-                                <tr className="border-b border-border text-left text-200 uppercase tracking-wide text-muted-foreground">
-                                    <th className="px-l py-s font-semibold">Deal</th>
-                                    <th className="px-l py-s font-semibold">Deal SRM ID</th>
-                                    <th className="px-l py-s font-semibold">Funds</th>
-                                    <th className="px-l py-s font-semibold">Add-On Date</th>
-                                    <th className="px-l py-s font-semibold text-right">Days Since</th>
-                                    <th className="px-l py-s font-semibold">Responsible</th>
-                                    <th className="px-l py-s font-semibold">Financials</th>
-                                    <th className="px-l py-s font-semibold">Capital Structure</th>
-                                    <th className="px-l py-s font-semibold">Status</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-border">
-                                {rows.map((d) => (
-                                    <tr key={`${d.dealSrmId}|${d.addOnDate}`} className="hover:bg-hover">
-                                        <td className="px-l py-s font-medium">
-                                            <div className="flex items-center gap-s flex-wrap">
-                                                <a
-                                                    href={cmsUrl(d.deal)}
-                                                    target="_blank"
-                                                    rel="noreferrer"
-                                                    className="text-primary hover:underline inline-flex items-center gap-xs"
-                                                >
-                                                    {d.deal}
-                                                    <ExternalLink className="icon-size-100" />
-                                                </a>
-                                                {!d.inBlotter && <Badge className="bg-muted text-muted-foreground">NOT ON BLOTTER</Badge>}
-                                                {d.excluded && (
-                                                    <Badge className="bg-[color:var(--color-sev-high-bg)] text-[color:var(--color-sev-high)]">EXCLUDED</Badge>
-                                                )}
-                                                {d.troubledCredit && (
-                                                    <Badge className="bg-[color:var(--color-sev-medium-bg)] text-[color:var(--color-sev-medium)]">
-                                                        TROUBLED CREDIT
-                                                    </Badge>
-                                                )}
-                                                {d.swissHeld && <Badge className="bg-muted text-muted-foreground">SWISS HELD</Badge>}
-                                            </div>
-                                        </td>
-                                        <td className="px-l py-s text-muted-foreground whitespace-nowrap">{d.dealSrmId}</td>
-                                        <td className="px-l py-s text-muted-foreground">{d.funds || "—"}</td>
-                                        <td className="px-l py-s whitespace-nowrap">{formatDate(d.addOnDate)}</td>
-                                        <td className="px-l py-s text-right tabular-nums">{d.daysSince}</td>
-                                        <td className="px-l py-s">{d.person}</td>
-                                        <td className="px-l py-s whitespace-nowrap">
-                                            <PresenceCell present={d.hasFinancials} />
-                                        </td>
-                                        <td className="px-l py-s whitespace-nowrap">
-                                            <PresenceCell present={d.hasCapitalStructure} />
-                                        </td>
-                                        <td className="px-l py-s">
-                                            <Badge className={STATUS_STYLES[d.status]}>{d.status}</Badge>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+                <>
+                    {blotterRows.length > 0 && (
+                        <AddOnTable
+                            title="Add-On Coverage"
+                            description="Each add-on date in AAA-AddOnDate should have approved Add On financials and Capital Structure records with a Model Date equal to it."
+                            rows={blotterRows}
+                            onBlotter
+                        />
+                    )}
+                    {offBlotterRows.length > 0 && (
+                        <AddOnTable
+                            title="Not On Deal Blotter"
+                            description="Add-ons for deals with no Deal Blotter record, so their DL team, responsible person and Excluded / Troubled Credit flags are unknown. They are checked the same way and count in the KPIs above."
+                            rows={offBlotterRows}
+                            onBlotter={false}
+                        />
+                    )}
+                </>
             )}
+        </div>
+    );
+}
+
+/**
+ * One add-on coverage table. `onBlotter` rows carry Deal Blotter fields (DL team, responsible
+ * person, flags); off-blotter rows have none, so those columns are dropped rather than shown blank.
+ */
+function AddOnTable({
+    title,
+    description,
+    rows,
+    onBlotter,
+}: {
+    title: string;
+    description: string;
+    rows: AddOnItem[];
+    onBlotter: boolean;
+}) {
+    return (
+        <div className="rounded-sm border border-border bg-card overflow-hidden">
+            <div className="px-l py-m border-b border-border">
+                <h3 className="text-400 font-semibold">
+                    {title} <span className="text-300 font-normal text-muted-foreground">({rows.length})</span>
+                </h3>
+                <p className="text-200 text-muted-foreground mt-xxs">{description}</p>
+            </div>
+            <div className="overflow-x-auto">
+                {/* Compact type and no wrapping so every row reads on one line; the wrapper scrolls if needed. */}
+                <table className="w-full text-200 whitespace-nowrap">
+                    <thead>
+                        <tr className="border-b border-border text-left text-100 uppercase tracking-wide text-muted-foreground">
+                            <th className="px-m py-s font-semibold">Deal</th>
+                            {onBlotter && <th className="px-m py-s font-semibold">DL Team</th>}
+                            <th className="px-m py-s font-semibold">Deal SRM ID</th>
+                            <th className="px-m py-s font-semibold">Funds</th>
+                            <th className="px-m py-s font-semibold">Add-On Date</th>
+                            <th className="px-m py-s font-semibold text-right">Days Since</th>
+                            {onBlotter && <th className="px-m py-s font-semibold">Responsible</th>}
+                            <th className="px-m py-s font-semibold">Financials</th>
+                            <th className="px-m py-s font-semibold">Capital Structure</th>
+                            <th className="px-m py-s font-semibold">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                        {rows.map((d) => (
+                            <tr key={`${d.dealSrmId}|${d.addOnDate}`} className="hover:bg-hover">
+                                <td className="px-m py-s font-medium">
+                                    <div className="flex items-center gap-xs">
+                                        <a
+                                            href={cmsUrl(d.deal)}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="text-primary hover:underline inline-flex items-center gap-xs"
+                                        >
+                                            {d.deal}
+                                            <ExternalLink className="icon-size-100" />
+                                        </a>
+                                        {d.excluded && (
+                                            <Badge size="tag" className="bg-[color:var(--color-sev-high-bg)] text-[color:var(--color-sev-high)]">EXCLUDED</Badge>
+                                        )}
+                                        {d.troubledCredit && (
+                                            <Badge size="tag" className="bg-[color:var(--color-sev-medium-bg)] text-[color:var(--color-sev-medium)]">
+                                                TROUBLED CREDIT
+                                            </Badge>
+                                        )}
+                                        {d.swissHeld && <Badge size="tag" className="bg-muted text-muted-foreground">SWISS HELD</Badge>}
+                                    </div>
+                                </td>
+                                {/* Same rule as the DL Europe / DL US filter: the Deal Blotter's EU Invested flag. */}
+                                {onBlotter && <td className="px-m py-s">{d.euInvested ? "DL Europe" : "DL US"}</td>}
+                                <td className="px-m py-s text-muted-foreground">{d.dealSrmId}</td>
+                                <td className="px-m py-s text-muted-foreground">{d.funds || "—"}</td>
+                                <td className="px-m py-s">{formatDate(d.addOnDate)}</td>
+                                <td className="px-m py-s text-right tabular-nums">{d.daysSince}</td>
+                                {onBlotter && <td className="px-m py-s">{d.person}</td>}
+                                <td className="px-m py-s">
+                                    <PresenceCell present={d.hasFinancials} />
+                                </td>
+                                <td className="px-m py-s">
+                                    <PresenceCell present={d.hasCapitalStructure} />
+                                </td>
+                                <td className="px-m py-s">
+                                    <Badge size="compact" className={STATUS_STYLES[d.status]}>{d.status}</Badge>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
         </div>
     );
 }

@@ -61,6 +61,24 @@ export function LogicInfoModal({ onClose }: { onClose: () => void }) {
                 </div>
 
                 <div className="p-xl space-y-xl">
+                    <Section title="Data Source">
+                        <Rule label="Financials">
+                            Every financial statement figure in this app comes from one table,{" "}
+                            <strong>vw_financials_ApprovedUnapproved</strong> in the CMS Data - SQL - Dataflow semantic
+                            model. It reads the IVP Deal Platform view live, so it carries every month and full-precision
+                            values, with nothing filtered out in between.
+                        </Rule>
+                        <Rule label="Matching to deals">
+                            The view has no Deal SRM ID, so statements are matched to deals on{" "}
+                            <strong>Entity ID</strong> through the Deal Blotter.
+                        </Rule>
+                        <Rule label="Approval">
+                            Overdue Financials and Financials Status by Fund read both approved and unapproved
+                            statements, since they need both to tell Not Loaded from Not Approved. Add-Ons Monitoring
+                            and the Data Anomaly Board count <strong>approved statements only</strong>.
+                        </Rule>
+                    </Section>
+
                     <Section title="Overdue Financials">
                         <Rule label="Deals in scope">
                             All <strong>Unrealized</strong> deals, plus <strong>Realized</strong> deals that have a
@@ -139,7 +157,7 @@ export function LogicInfoModal({ onClose }: { onClose: () => void }) {
                     <Section title="Financials Status by Fund">
                         <Rule label="What it shows">
                             Every deal expected to report for one quarter-end, with its status for that quarter and
-                            the funds that hold it. This tab is under development.
+                            the funds that hold it.
                         </Rule>
                         <Rule label="Same rules as Overdue">
                             Uses the same data and rules as Overdue Financials: the same deals in scope, cadence,
@@ -195,9 +213,15 @@ export function LogicInfoModal({ onClose }: { onClose: () => void }) {
                         <Rule label="The check">
                             Each add-on date should have at least one Financials record and at least one Capital
                             Structure record for the same deal whose <strong>Model Date</strong> equals the add-on date.
-                            Only Financials with the <strong>Add On</strong> event count; a Periodic or At Close statement
-                            on the same date does not. Capital Structure carries no add-on event type, so a record of any
-                            type counts there. Approval state does not matter for either.
+                            Only approved Financials with the <strong>Add On</strong> event count; a Periodic or At Close
+                            statement on the same date does not, and neither does an unapproved add-on statement.
+                            Capital Structure carries no add-on event type or approval state, so a record of any type
+                            counts there.
+                        </Rule>
+                        <Rule label="Matching">
+                            Financials are matched to the add-on's deal on Entity ID through the Deal Blotter; Capital
+                            Structure is matched on Deal SRM ID. Add-on statements are counted in any month, not only
+                            at quarter-ends.
                         </Rule>
                         <Rule label="Status">
                             <strong>Missing Financials</strong> or <strong>Missing Capital Structure</strong> when one
@@ -212,6 +236,25 @@ export function LogicInfoModal({ onClose }: { onClose: () => void }) {
                         <Rule label="Not included">
                             No grace period is applied: an add-on is flagged from its add-on date. Days Since shows how
                             long it has been outstanding.
+                        </Rule>
+                    </Section>
+
+                    <Section title="Data Anomaly Board">
+                        <Rule label="Status">This tab is under development; its rules may still change.</Rule>
+                        <Rule label="Financials used">
+                            Approved statements only, for eight metrics: TTM Adj EBITDA, TTM WH Adj EBITDA, Revenue, Net
+                            Leverage At Face, Net Leverage Through Class At Face, Interest Coverage, FCCR and EV
+                            Multiple. The trend rules run on each company's Quarterly series; the At Close comparison
+                            uses At Close values of either cadence. Add-on and Legacy At Close records are ignored, as
+                            on the Overdue tab.
+                        </Rule>
+                        <Rule label="Precision">
+                            Values are compared at the full precision stored in the source, so a figure right at a
+                            threshold is judged on its exact value.
+                        </Rule>
+                        <Rule label="New Deal Missing Financials">
+                            A Deal Blotter deal whose Entity ID has no approved statement in the financials table,
+                            unless it is marked Exclude From Reporting.
                         </Rule>
                     </Section>
                 </div>
