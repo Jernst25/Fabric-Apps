@@ -123,7 +123,7 @@ export function LogicInfoModal({ onClose }: { onClose: () => void }) {
                         </Rule>
                     </Section>
 
-                    <Section title="No Financials">
+                    <Section title="Deals Missing At Close">
                         <Rule label="What it means">
                             An Unrealized deal without a fully approved <strong>At Close</strong> statement. Every deal
                             needs one, so the check looks for that period specifically rather than for any filing.
@@ -151,8 +151,8 @@ export function LogicInfoModal({ onClose }: { onClose: () => void }) {
                             overdue totals.
                         </Rule>
                         <Rule label="In the KPIs">
-                            <strong>New Deals with No Financials</strong> counts the rows in this table. They are also
-                            shown beneath <strong>Deals Impacted</strong> as “+ N with no financials”, added
+                            <strong>Deals Missing At Close</strong> counts the rows in this table. They are also
+                            shown beneath <strong>Deals Impacted</strong> as “+ N missing At Close”, added
                             alongside that figure rather than into it, since they carry no overdue periods. Both
                             counts follow the page filters on either tab. Because this bucket carries no period or
                             region data and is always Unrealized, a Period, Region, or Realized filter empties it
@@ -231,7 +231,7 @@ export function LogicInfoModal({ onClose }: { onClose: () => void }) {
                         </Rule>
                         <Rule label="Not included">
                             Deals with no financials loaded at all: they have no period window, so they appear only in
-                            the New Deals with No Financials list on the Overdue tab.
+                            the Deals Missing At Close list on the Overdue tab.
                         </Rule>
                     </Section>
 

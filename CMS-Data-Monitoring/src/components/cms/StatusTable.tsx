@@ -56,7 +56,7 @@ export function StatusTable({ rows }: { rows: StatusRow[] }) {
                                 <td className="px-l py-s text-muted-foreground">{r.periods}</td>
                                 <td className="px-l py-s">
                                     {r.loadingStatus === "No Financials" ? (
-                                        <span className="text-200 rounded bg-muted px-s py-xxs font-medium">No Financials</span>
+                                        <span className="text-200 rounded bg-muted px-s py-xxs font-medium">No At Close</span>
                                     ) : (
                                         <StatusBadge status={r.loadingStatus} />
                                     )}

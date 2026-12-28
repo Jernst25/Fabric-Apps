@@ -8,7 +8,7 @@ export function NoFinancialsTable({ deals }: { deals: NoFinancialsDeal[] }) {
     return (
         <div className="rounded-sm border border-border bg-card overflow-hidden">
             <div className="px-l py-m border-b border-border">
-                <h3 className="text-400 font-semibold">New Deals with No Financials</h3>
+                <h3 className="text-400 font-semibold">Deals Missing At Close</h3>
                 <p className="text-200 text-muted-foreground mt-xxs">
                     Every active deal needs an approved At Close statement. Listed here when it has none loaded, or
                     when any At Close row is unapproved (including an At Close that was reloaded and needs approval

@@ -364,7 +364,7 @@ export function OverdueTab({ data }: { data: OverdueResult }) {
                 <FilterPill active={excludedOnly} onClick={() => setExcludedOnly((v) => !v)}>Excluded</FilterPill>
                 <FilterPill active={swissOnly} onClick={() => setSwissOnly((v) => !v)}>Swiss Held</FilterPill>
                 <FilterPill active={isolate === "noFinancials"} onClick={() => setIsolate((v) => (v === "noFinancials" ? "none" : "noFinancials"))}>
-                    No Financials
+                    Missing At Close
                 </FilterPill>
                 <select
                     value={minDays}
@@ -406,7 +406,7 @@ export function OverdueTab({ data }: { data: OverdueResult }) {
             </FilterRibbon>
 
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-m">
-                <KpiCard label="Deals Impacted" value={dealsImpactedShown} subtext={`+ ${noFinancials.length} with no financials`} />
+                <KpiCard label="Deals Impacted" value={dealsImpactedShown} subtext={`+ ${noFinancials.length} missing At Close`} />
                 <KpiCard
                     label="Periods Not Loaded"
                     value={notLoadedPeriodsShown}
@@ -423,7 +423,7 @@ export function OverdueTab({ data }: { data: OverdueResult }) {
                 />
                 <KpiCard label="Max Days Overdue" value={maxDaysOverdueShown} subtext="oldest outstanding period" />
                 <KpiCard
-                    label="New Deals with No Financials"
+                    label="Deals Missing At Close"
                     value={noFinancials.length}
                     subtext="click to isolate"
                     onClick={() => setIsolate((v) => (v === "noFinancials" ? "none" : "noFinancials"))}

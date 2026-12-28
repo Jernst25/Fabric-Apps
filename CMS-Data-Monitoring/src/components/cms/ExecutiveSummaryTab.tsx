@@ -234,12 +234,12 @@ export function ExecutiveSummaryTab({
                     <KpiCard
                         label="Deals Impacted"
                         value={filteredOverdue.totalDealsOverdue}
-                        subtext={`+ ${filteredOverdue.noFinancials.length} with no financials`}
+                        subtext={`+ ${filteredOverdue.noFinancials.length} missing At Close`}
                     />
                     <KpiCard label="Periods Not Loaded" value={filteredOverdue.notLoadedPeriods} accent="medium" />
                     <KpiCard label="Periods Not Approved" value={filteredOverdue.notApprovedPeriods} accent="high" />
                     <KpiCard label="Max Days Overdue" value={filteredOverdue.maxDaysOverdue} />
-                    <KpiCard label="New Deals with No Financials" value={filteredOverdue.noFinancials.length} />
+                    <KpiCard label="Deals Missing At Close" value={filteredOverdue.noFinancials.length} />
                 </div>
             </div>
 
