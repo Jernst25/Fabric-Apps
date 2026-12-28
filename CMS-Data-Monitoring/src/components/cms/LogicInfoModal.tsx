@@ -90,12 +90,17 @@ export function LogicInfoModal({ onClose }: { onClose: () => void }) {
                             cadence, earlier periods are graded against the cadence in force at the time.
                         </Rule>
                         <Rule label="Grace period">
-                            A period is not overdue until its period end, plus the deal’s delay days (default 30
-                            monthly / 45 quarterly), plus a 15-day buffer, have all passed.
+                            A period is not overdue until its period end, plus the deal’s delay days, plus a 15-day
+                            buffer, have all passed. Which delay applies depends on the period:{" "}
+                            <strong>December</strong> uses Yearly Delay Days for every deal;{" "}
+                            <strong>March, June and September</strong> use Quarterly Delay Days, including for Monthly
+                            deals; other months use Monthly Delay Days. A blank delay defaults to 30 monthly / 45
+                            quarterly, and a blank yearly delay falls back to the quarterly one.
                         </Rule>
                         <Rule label="Period window">
                             Starts at the First Expected Financials Date; if unset, the period same as or after At Close; if
-                            neither, the earliest filing on record. Ends at the most recent period past its grace,
+                            neither, the earliest filing on record. Each deal line shows its First and Last Expected
+                            Financials Dates. Ends at the most recent period past its grace,
                             capped at the Last Expected Financials Date for Realized deals. Limited to the last 12
                             periods.
                         </Rule>
@@ -120,7 +125,12 @@ export function LogicInfoModal({ onClose }: { onClose: () => void }) {
 
                     <Section title="No Financials">
                         <Rule label="What it means">
-                            An Unrealized deal with no financial statements loaded at all, approved or otherwise.
+                            An Unrealized deal without a fully approved <strong>At Close</strong> statement. Every deal
+                            needs one, so the check looks for that period specifically rather than for any filing.
+                            Shown as <strong>No At Close</strong> when none is loaded, or{" "}
+                            <strong>At Close Not Approved</strong> when any At Close row is unapproved. That includes a
+                            reloaded At Close: the view keeps the earlier approved version alongside the new unapproved
+                            one, and the reload needs approval again. These are also counted under Not Approved.
                         </Rule>
                         <Rule label="Grace period">
                             A deal appears only once <strong>5 calendar days</strong> have passed since its At Close
@@ -136,9 +146,9 @@ export function LogicInfoModal({ onClose }: { onClose: () => void }) {
                             grace period has to grade.
                         </Rule>
                         <Rule label="Why it is separate">
-                            With no filings on record there is no cadence to establish and no period window to grade
-                            against, so these deals cannot be counted as a number of overdue periods. They are listed
-                            on their own rather than folded into the overdue totals.
+                            A missing At Close is not a missed recurring period, so it cannot be counted as a number
+                            of overdue periods. These deals are listed on their own rather than folded into the
+                            overdue totals.
                         </Rule>
                         <Rule label="In the KPIs">
                             <strong>New Deals with No Financials</strong> counts the rows in this table. They are also
@@ -151,6 +161,26 @@ export function LogicInfoModal({ onClose }: { onClose: () => void }) {
                         <Rule label="Not included">
                             Realized deals. A realized deal with no Last Expected Financials Date is out of scope
                             entirely, and one that has already reported is handled by the overdue rules above.
+                        </Rule>
+                    </Section>
+
+                    <Section title="Closed Deals Not Yet Reporting">
+                        <Rule label="What it means">
+                            An Unrealized deal that has closed but whose first statement is not yet due: today falls
+                            between its At Close date and its <strong>First Expected Financials Date</strong> plus
+                            that period’s delay days plus the 15-day buffer (same delay rules as above). It shows PRG
+                            which active deals are not receiving financials yet, and that this is expected.
+                        </Rule>
+                        <Rule label="Due date">
+                            Measured from the end of the period containing the First Expected date, the same point
+                            the Overdue rules start grading from, so a deal leaves this table on the day its first
+                            period would become overdue. Cadence comes from the deal’s filings; a deal with none yet
+                            is assumed Quarterly and marked “(assumed)”.
+                        </Rule>
+                        <Rule label="Not included">
+                            Deals with no First Expected Financials Date on the Deal Blotter, deals whose At Close
+                            date is still in the future, and Realized deals. This table is informational: it does
+                            not feed any KPI.
                         </Rule>
                     </Section>
 

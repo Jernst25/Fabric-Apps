@@ -1,6 +1,6 @@
 import { ExternalLink } from "lucide-react";
 import type { NoFinancialsDeal } from "@/lib/cms/overdue";
-import { cmsUrl } from "@/lib/cms/utils";
+import { cmsUrl, formatIsoDate } from "@/lib/cms/utils";
 
 export function NoFinancialsTable({ deals }: { deals: NoFinancialsDeal[] }) {
     if (deals.length === 0) return null;
@@ -10,8 +10,9 @@ export function NoFinancialsTable({ deals }: { deals: NoFinancialsDeal[] }) {
             <div className="px-l py-m border-b border-border">
                 <h3 className="text-400 font-semibold">New Deals with No Financials</h3>
                 <p className="text-200 text-muted-foreground mt-xxs">
-                    Review surface, not an overdue count — some entries may be non-reporting vehicles. Confirm before
-                    treating as a genuine gap. Deals within 5 days of closing are held back as too new to have reported.
+                    Every active deal needs an approved At Close statement. Listed here when it has none loaded, or
+                    when any At Close row is unapproved (including an At Close that was reloaded and needs approval
+                    again, even if an earlier version was approved). Deals within 5 days of closing are held back as too new to have reported.
                 </p>
             </div>
             <table className="w-full text-300">
@@ -20,8 +21,7 @@ export function NoFinancialsTable({ deals }: { deals: NoFinancialsDeal[] }) {
                         <th className="px-l py-s font-semibold">Deal</th>
                         <th className="px-l py-s font-semibold">Deal SRM ID</th>
                         <th className="px-l py-s font-semibold">Responsible</th>
-                        <th className="px-l py-s font-semibold">At Close</th>
-                        <th className="px-l py-s font-semibold">Last Expected</th>
+                        <th className="px-l py-s font-semibold">At Close Date</th>
                         <th className="px-l py-s font-semibold">Status</th>
                     </tr>
                 </thead>
@@ -58,10 +58,17 @@ export function NoFinancialsTable({ deals }: { deals: NoFinancialsDeal[] }) {
                             </td>
                             <td className="px-l py-s text-muted-foreground">{d.dealSrmId}</td>
                             <td className="px-l py-s">{d.person}</td>
-                            <td className="px-l py-s text-muted-foreground">{d.atCloseDate ?? "—"}</td>
-                            <td className="px-l py-s text-muted-foreground">{d.lastExpectedFinancialsDate ?? "—"}</td>
+                            <td className="px-l py-s text-muted-foreground">{formatIsoDate(d.atCloseDate)}</td>
                             <td className="px-l py-s">
-                                <span className="text-200 rounded bg-muted px-s py-xxs font-medium">Review</span>
+                                <span
+                                    className={
+                                        d.atCloseStatus === "Pending Approval"
+                                            ? "text-200 rounded bg-[color:var(--color-status-not-approved-bg)] text-[color:var(--color-status-not-approved)] px-s py-xxs font-medium whitespace-nowrap"
+                                            : "text-200 rounded bg-muted px-s py-xxs font-medium whitespace-nowrap"
+                                    }
+                                >
+                                    {d.atCloseStatus === "Pending Approval" ? "At Close Not Approved" : "No At Close"}
+                                </span>
                             </td>
                         </tr>
                     ))}

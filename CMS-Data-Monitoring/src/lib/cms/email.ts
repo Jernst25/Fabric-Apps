@@ -17,8 +17,8 @@ export interface EmailInput {
 const CLOSING = "If there are any issues or delays, please let me know so I can update the blotter accordingly.";
 
 const INTROS: Record<EmailStatus, string> = {
-    "Not Loaded": "I'm following up on the financial statements below that are still outstanding in CMS. Could you please upload these at your earliest convenience?",
-    "Not Approved": "I'm writing to flag the financial statements below that have been loaded into CMS but are still pending your approval. Could you please work through these when you get a chance?",
+    "Not Loaded": "I'm following up on the financial statements below that are outstanding in CMS. Could you please upload these at your earliest convenience?",
+    "Not Approved": "I'm writing to flag the financial statements below that have been loaded into CMS but are pending your approval. Could you please work through these when you get a chance?",
 };
 
 export function emailSubject(status: EmailStatus, quarterLabel?: string): string {

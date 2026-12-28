@@ -109,3 +109,10 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
         return false;
     }
 }
+
+/** "YYYY-MM-DD" -> "M/D/YYYY" without going through Date, so no timezone shift. */
+export function formatIsoDate(iso: string | null): string {
+    if (!iso) return "—";
+    const [year, month, day] = iso.split("-");
+    return `${Number(month)}/${Number(day)}/${year}`;
+}

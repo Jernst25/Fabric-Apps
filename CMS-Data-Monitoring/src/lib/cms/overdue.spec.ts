@@ -204,3 +204,162 @@ describe("No Financials grace period", () => {
         expect(buildOverdue(roster, [], [], [], []).statusRows).toEqual([]);
     });
 });
+
+describe("Grace period by period-end month", () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    function notLoadedOn(today: string, over: Record<string, unknown>, approved: Record<string, unknown>[]) {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(`${today}T00:00:00Z`));
+        const roster = [rosterRow({ RealizedUnrealizedStatus: "Unrealized", LastExpectedFinancialsDate: null, ...over })];
+        return buildOverdue(roster, approved, [], [], []).notLoaded.flatMap((g) => g.deals.flatMap((d) => d.periods));
+    }
+
+    const monthlyDelays = { MonthlyDelayDays: 30, QuarterlyDelayDays: 60, YearlyDelayDays: 120 };
+
+    it("gives a Monthly deal its quarterly delay on a quarter-end month (September)", () => {
+        // Sep-30 + 60 + 15 = Dec-14, so Sep is not yet overdue on Nov-20 (the monthly rule would say Nov-14).
+        const approved = [
+            periodRow("2026-05-31", "At Close", "Monthly"),
+            periodRow("2026-05-31", "Periodic", "Monthly"),
+            periodRow("2026-06-30", "Periodic", "Monthly"),
+            periodRow("2026-07-31", "Periodic", "Monthly"),
+        ];
+        const periods = notLoadedOn("2026-11-20", monthlyDelays, approved);
+        expect(periods.map((p) => p.period)).toEqual(["2026-08-31"]);
+    });
+
+    it("gives a Quarterly deal its yearly delay on December", () => {
+        const approved = [
+            periodRow("2026-06-30", "At Close", "Quarterly"),
+            periodRow("2026-06-30", "Periodic", "Quarterly"),
+            periodRow("2026-09-30", "Periodic", "Quarterly"),
+        ];
+        const over = { QuarterlyDelayDays: 45, YearlyDelayDays: 120 };
+        // Dec-31 + 120 + 15 = May-15: not due in March (the quarterly rule would have flagged it).
+        expect(notLoadedOn("2027-03-15", over, approved)).toEqual([]);
+        expect(notLoadedOn("2027-05-20", over, approved)).toEqual([{ period: "2026-12-31", days: 5 }]);
+    });
+
+    it("can flag a January month-end while December is still inside its yearly grace", () => {
+        const approved = [
+            periodRow("2026-10-31", "At Close", "Monthly"),
+            periodRow("2026-10-31", "Periodic", "Monthly"),
+            periodRow("2026-11-30", "Periodic", "Monthly"),
+        ];
+        // Jan-31 + 45 = Mar-17 is past; Dec-31 + 135 = May-15 is not.
+        expect(notLoadedOn("2027-03-20", monthlyDelays, approved)).toEqual([{ period: "2027-01-31", days: 3 }]);
+    });
+
+    it("falls back to the quarterly delay when the yearly delay is blank", () => {
+        const approved = [
+            periodRow("2026-06-30", "At Close", "Quarterly"),
+            periodRow("2026-06-30", "Periodic", "Quarterly"),
+            periodRow("2026-09-30", "Periodic", "Quarterly"),
+        ];
+        // Dec-31 + 45 + 15 = Mar-1.
+        const periods = notLoadedOn("2027-03-05", { QuarterlyDelayDays: 45, YearlyDelayDays: null }, approved);
+        expect(periods).toEqual([{ period: "2026-12-31", days: 4 }]);
+    });
+});
+
+describe("At Close check (New Deals with No Financials)", () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(TODAY);
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    const roster = [rosterRow({
+        RealizedUnrealizedStatus: "Unrealized",
+        LastExpectedFinancialsDate: null,
+        AtCloseDate: "2026-06-15T00:00:00",
+    })];
+
+    it("omits a deal with an approved At Close", () => {
+        const approved = [periodRow("2026-06-30", "At Close")];
+        expect(buildOverdue(roster, approved, [], [], []).noFinancials).toEqual([]);
+    });
+
+    it("lists a deal whose only At Close is unapproved as Pending Approval, without a No Financials status row", () => {
+        const result = buildOverdue(roster, [], [], [periodRow("2026-06-30", "At Close")], []);
+        expect(result.noFinancials.map((d) => d.atCloseStatus)).toEqual(["Pending Approval"]);
+        expect(result.statusRows.map((r) => r.loadingStatus)).not.toContain("No Financials");
+    });
+
+    it("lists a reloaded At Close (approved row plus a new unapproved one) as Pending Approval", () => {
+        const approved = [periodRow("2026-06-30", "At Close")];
+        const unapproved = [periodRow("2026-06-30", "At Close")];
+        const result = buildOverdue(roster, approved, [], unapproved, []);
+        expect(result.noFinancials.map((d) => d.atCloseStatus)).toEqual(["Pending Approval"]);
+    });
+
+    it("lists a deal that files Periodic statements but has no At Close as Missing", () => {
+        const approved = [periodRow("2026-06-30", "Periodic")];
+        const result = buildOverdue(roster, approved, [], [], []);
+        expect(result.noFinancials.map((d) => d.atCloseStatus)).toEqual(["Missing"]);
+    });
+});
+
+describe("Closed deals not yet reporting", () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(TODAY);
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    function preReportingFor(over: Record<string, unknown>, approved: Record<string, unknown>[] = []) {
+        const roster = [rosterRow({
+            RealizedUnrealizedStatus: "Unrealized",
+            LastExpectedFinancialsDate: null,
+            AtCloseDate: "2026-08-15T00:00:00",
+            QuarterlyDelayDays: 45,
+            YearlyDelayDays: 120,
+            ...over,
+        })];
+        return buildOverdue(roster, approved, [], [], []).preReporting;
+    }
+
+    it("lists a closed deal before its first statement is due, assuming Quarterly with no filings", () => {
+        const [d] = preReportingFor({ FirstExpectedFinancialsDate: "2026-09-30T00:00:00" });
+        expect(d).toMatchObject({
+            cadence: "Quarterly",
+            cadenceAssumed: true,
+            graceDays: 60,
+            dueDate: "2026-11-29",
+            daysUntilDue: 81,
+            atCloseDate: "2026-08-15",
+            firstExpectedFinancialsDate: "2026-09-30",
+        });
+    });
+
+    it("uses the yearly delay when the first expected period is December", () => {
+        const [d] = preReportingFor({ FirstExpectedFinancialsDate: "2026-12-31T00:00:00" });
+        expect(d.graceDays).toBe(135);
+        expect(d.dueDate).toBe("2027-05-15");
+    });
+
+    it("reads the cadence from the At Close filing when there is one", () => {
+        const [d] = preReportingFor(
+            { FirstExpectedFinancialsDate: "2026-09-30T00:00:00", MonthlyDelayDays: 30 },
+            [periodRow("2026-08-31", "At Close", "Monthly")],
+        );
+        // Sep is a quarter-end month, so the monthly deal gets 45 + 15.
+        expect(d).toMatchObject({ cadence: "Monthly", cadenceAssumed: false, dueDate: "2026-11-29" });
+    });
+
+    it("drops a deal once its first statement is past due", () => {
+        expect(preReportingFor({ FirstExpectedFinancialsDate: "2026-03-31T00:00:00" })).toEqual([]);
+    });
+
+    it("drops a deal that has not closed yet, and one with no First Expected date", () => {
+        expect(preReportingFor({ FirstExpectedFinancialsDate: "2026-09-30T00:00:00", AtCloseDate: "2026-10-01T00:00:00" })).toEqual([]);
+        expect(preReportingFor({ FirstExpectedFinancialsDate: null })).toEqual([]);
+    });
+});

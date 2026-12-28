@@ -62,6 +62,10 @@ export interface DealEntry {
     dealSrmId: string;
     deal: string;
     realized: boolean;
+    /** ISO date (YYYY-MM-DD) from the Deal Blotter, or null when unset. */
+    firstExpectedFinancialsDate: string | null;
+    /** ISO date (YYYY-MM-DD) from the Deal Blotter, or null when unset. */
+    lastExpectedFinancialsDate: string | null;
     comment: string | null;
     euInvested: boolean;
     excluded: boolean;
@@ -78,12 +82,44 @@ export interface PersonGroup {
     periodCount: number;
 }
 
+/**
+ * Every Unrealized deal must carry an approved At Close statement. "Missing" means
+ * no At Close row at all; "Pending Approval" means one is loaded but unapproved,
+ * which is also how a reloaded At Close (approval reset) shows up.
+ */
+export type AtCloseStatus = "Missing" | "Pending Approval";
+
 export interface NoFinancialsDeal {
     dealSrmId: string;
     deal: string;
     person: string;
     atCloseDate: string | null;
-    lastExpectedFinancialsDate: string | null;
+    atCloseStatus: AtCloseStatus;
+    comment: string | null;
+    excluded: boolean;
+    troubledCredit: boolean;
+    swissHeld: boolean;
+}
+
+/**
+ * An active deal that has closed but whose first expected statement is not yet due:
+ * between its At Close date and First Expected Financials Date + grace. These are
+ * not late, they simply have not started reporting yet.
+ */
+export interface PreReportingDeal {
+    dealSrmId: string;
+    deal: string;
+    person: string;
+    atCloseDate: string | null;
+    firstExpectedFinancialsDate: string;
+    cadence: Cadence;
+    /** True when the deal has no filings to read a cadence from, so Quarterly is assumed. */
+    cadenceAssumed: boolean;
+    /** Delay days applied, including the 15-day buffer. */
+    graceDays: number;
+    /** ISO date the first statement becomes overdue. */
+    dueDate: string;
+    daysUntilDue: number;
     comment: string | null;
     excluded: boolean;
     troubledCredit: boolean;
@@ -111,6 +147,7 @@ export interface OverdueResult {
     notLoaded: PersonGroup[];
     notApproved: PersonGroup[];
     noFinancials: NoFinancialsDeal[];
+    preReporting: PreReportingDeal[];
     statusRows: StatusRow[];
     alerts: OverdueAlert[];
     totalDealsOverdue: number;
@@ -130,6 +167,7 @@ interface RosterRow {
     lastExpectedFinancialsDate: string | null;
     monthlyDelayDays: number;
     quarterlyDelayDays: number;
+    yearlyDelayDays: number;
     professionals: string[];
     dealTeam: string;
     comment: string | null;
@@ -161,6 +199,7 @@ function parseRoster(rows: Record<string, unknown>[]): RosterRow[] {
         lastExpectedFinancialsDate: asString(r.LastExpectedFinancialsDate) || null,
         monthlyDelayDays: asNumber(r.MonthlyDelayDays) ?? 0,
         quarterlyDelayDays: asNumber(r.QuarterlyDelayDays) ?? 0,
+        yearlyDelayDays: asNumber(r.YearlyDelayDays) ?? 0,
         professionals: [1, 2, 3, 4, 5, 6]
             .map((n) => asString(r[`DealProfessional${n}`]))
             .filter((v) => v.trim().length > 0),
@@ -284,16 +323,40 @@ function detectCadence(approvedRows: ResolvedPeriodRow[], unapprovedRows: Resolv
     return null;
 }
 
+function quarterlyBase(deal: RosterRow): number {
+    return deal.quarterlyDelayDays > 0 ? deal.quarterlyDelayDays : DEFAULT_QUARTERLY_DELAY_DAYS;
+}
+
 /**
- * MonthlyDelayDays/QuarterlyDelayDays of 0 (explicit or blank) default to
- * 30/45 respectively, plus a 15-day overdue buffer added on top of either —
- * a period isn't overdue until it's past its delay days *and* the buffer.
+ * Grace period for one period-end, including the 15-day overdue buffer. The
+ * delay column depends on which period is being reported, not only the cadence:
+ *
+ * - December (Q4 / year-end), any cadence: YearlyDelayDays, since year-end
+ *   statements take longer to close and audit.
+ * - March, June, September on a Monthly deal: QuarterlyDelayDays, since those
+ *   month-ends are also quarter-ends.
+ * - Otherwise: MonthlyDelayDays for Monthly deals, QuarterlyDelayDays for Quarterly.
+ *
+ * A delay of 0 (explicit or blank) falls back to 30 monthly / 45 quarterly; a
+ * blank yearly delay falls back to the deal's quarterly delay.
  */
-function effectiveDelay(cadence: Cadence, deal: RosterRow): number {
-    const base = cadence === "Monthly"
-        ? (deal.monthlyDelayDays > 0 ? deal.monthlyDelayDays : DEFAULT_MONTHLY_DELAY_DAYS)
-        : (deal.quarterlyDelayDays > 0 ? deal.quarterlyDelayDays : DEFAULT_QUARTERLY_DELAY_DAYS);
+function effectiveDelay(periodEnd: Date, cadence: Cadence, deal: RosterRow): number {
+    const month = periodEnd.getUTCMonth();
+    let base: number;
+    if (month === 11) {
+        base = deal.yearlyDelayDays > 0 ? deal.yearlyDelayDays : quarterlyBase(deal);
+    } else if (cadence === "Quarterly" || month === 2 || month === 5 || month === 8) {
+        base = quarterlyBase(deal);
+    } else {
+        base = deal.monthlyDelayDays > 0 ? deal.monthlyDelayDays : DEFAULT_MONTHLY_DELAY_DAYS;
+    }
     return base + OVERDUE_BUFFER_DAYS;
+}
+
+/** Normalises a DAX datetime string to an ISO date, or null when unset/unparseable. */
+function isoOrNull(value: string | null): string | null {
+    const d = parseISODate(value);
+    return d ? toISODate(d) : null;
 }
 
 /**
@@ -375,6 +438,8 @@ function addDealToGroup(
             dealSrmId: deal.dealSrmId,
             deal: deal.entityName,
             realized: deal.realizedStatus === "Realized",
+            firstExpectedFinancialsDate: isoOrNull(deal.firstExpectedFinancialsDate),
+            lastExpectedFinancialsDate: isoOrNull(deal.lastExpectedFinancialsDate),
             comment: deal.comment,
             euInvested: deal.euInvested,
             excluded: deal.exclude,
@@ -492,10 +557,14 @@ function gradeDeal(
     const cadence = detectCadence(finRows, unapprRows);
     if (!cadence) return null;
 
-    // With grace off the delay is zero: a period is due as soon as it has ended.
-    const delay = applyGrace ? effectiveDelay(cadence, deal) : 0;
     const { regimeStart, oldCadence, oldSegmentEnd } = findCadenceRegimeStart([...finRows, ...unapprRows], cadence);
-    const oldDelay = oldCadence ? (applyGrace ? effectiveDelay(oldCadence, deal) : 0) : null;
+    /** Cadence in force at a period-end: the old one before a cadence switch, else the current one. */
+    const cadenceAt = (pe: Date): Cadence =>
+        oldCadence && pe.getTime() < regimeStart.getTime() ? oldCadence : cadence;
+    // Grace varies by period (December and quarter-end months differ; see effectiveDelay).
+    // With grace off the delay is zero: a period is due as soon as it has ended.
+    const delayFor = (pe: Date): number => (applyGrace ? effectiveDelay(pe, cadenceAt(pe), deal) : 0);
+    const isDue = (pe: Date): boolean => daysBetween(today, addDays(pe, delayFor(pe))) >= 0;
 
     const approvedPresent = new Set<string>();
     let atCloseBaseline: Date | null = null;
@@ -529,7 +598,13 @@ function gradeDeal(
         presentDates.push(pe);
     }
 
-    const dueCutoff = periodEndAtOrBefore(addDays(today, -delay), cadence);
+    // Because grace differs by period, a later period can be due before an earlier one
+    // (a Jan month-end on a 30-day delay comes due before a Dec year-end on 120 days).
+    // So walk back from the last period to have ended to the latest one already due;
+    // that anchors the 12-period lookback, and each period is then checked individually.
+    const lastEnded = periodEndAtOrBefore(today, cadence);
+    let latestDue = lastEnded;
+    for (let i = 0; i < LOOKBACK && !isDue(latestDue); i++) latestDue = stepPeriod(latestDue, cadence, -1);
     // FirstExpectedFinancialsDate is the authoritative start of a deal's reporting
     // obligation, so when set it wins over the derived anchors — mirroring how
     // LastExpectedFinancialsDate caps `end` below. The derived anchors are inference:
@@ -550,12 +625,12 @@ function gradeDeal(
             : earliestDate(presentDates);
     if (!anchor) return null;
 
-    const windowStart = stepPeriod(dueCutoff, cadence, -(LOOKBACK - 1));
+    const windowStart = stepPeriod(latestDue, cadence, -(LOOKBACK - 1));
     const start = maxDate(anchor, windowStart);
-    let end = dueCutoff;
+    let end = lastEnded;
     if (deal.realizedStatus === "Realized" && deal.lastExpectedFinancialsDate) {
         const lastExpected = parseISODate(deal.lastExpectedFinancialsDate);
-        if (lastExpected) end = minDate(periodEndOf(lastExpected, cadence), dueCutoff);
+        if (lastExpected) end = minDate(periodEndOf(lastExpected, cadence), lastEnded);
     }
 
     // Split the expected-periods enumeration at the cadence-change boundary (if any) so a
@@ -563,25 +638,19 @@ function gradeDeal(
     // for the era it was still on the old one.
     const expected: string[] = [];
     const notLoadedPeriods: OverduePeriodItem[] = [];
-    if (oldCadence && oldDelay != null && oldSegmentEnd && start.getTime() < regimeStart.getTime()) {
-        const oldPeriods = enumeratePeriodsBackward(oldSegmentEnd, start, oldCadence);
-        for (const pe of oldPeriods) {
-            const key = toISODate(pe);
-            expected.push(key);
-            if (approvedPresent.has(key) || unapprovedPeriodic.has(key)) continue;
-            const days = daysBetween(today, addDays(pe, oldDelay));
-            if (days > 0) notLoadedPeriods.push({ period: key, days });
-        }
-    }
-    const newSegmentStart = oldCadence ? maxDate(start, regimeStart) : start;
-    const newPeriods = enumeratePeriods(newSegmentStart, end, cadence);
-    for (const pe of newPeriods) {
+    const gradePeriod = (pe: Date) => {
+        if (pe.getTime() > end.getTime() || !isDue(pe)) return;
         const key = toISODate(pe);
         expected.push(key);
-        if (approvedPresent.has(key) || unapprovedPeriodic.has(key)) continue;
-        const days = daysBetween(today, addDays(pe, delay));
+        if (approvedPresent.has(key) || unapprovedPeriodic.has(key)) return;
+        const days = daysBetween(today, addDays(pe, delayFor(pe)));
         if (days > 0) notLoadedPeriods.push({ period: key, days });
+    };
+    if (oldCadence && oldSegmentEnd && start.getTime() < regimeStart.getTime()) {
+        enumeratePeriodsBackward(oldSegmentEnd, start, oldCadence).forEach(gradePeriod);
     }
+    const newSegmentStart = oldCadence ? maxDate(start, regimeStart) : start;
+    enumeratePeriods(newSegmentStart, end, cadence).forEach(gradePeriod);
 
     const notApprovedPeriods: OverduePeriodItem[] = [];
     for (const r of unapprRows) {
@@ -596,13 +665,61 @@ function gradeDeal(
             continue;
         }
         if (pe.getTime() < start.getTime() || pe.getTime() > end.getTime()) continue;
-        const periodDelay = oldCadence && oldDelay != null && pe.getTime() < regimeStart.getTime() ? oldDelay : delay;
-        const days = daysBetween(today, addDays(pe, periodDelay));
+        const days = daysBetween(today, addDays(pe, delayFor(pe)));
         if (days > 0) notApprovedPeriods.push({ period: toISODate(pe), days });
     }
 
     expected.sort();
     return { expected, notLoaded: notLoadedPeriods, notApproved: notApprovedPeriods };
+}
+
+/**
+ * An Unrealized deal with a First Expected Financials Date that has closed but whose
+ * first statement is not yet overdue: today falls between its At Close date and
+ * (period-end of First Expected + that period's grace, per effectiveDelay). The due
+ * date matches exactly when the Overdue engine, which anchors on the same period-end,
+ * would start flagging the period. Cadence comes from the deal's filings; a deal with
+ * none yet is assumed Quarterly. A deal with no At Close date is included, since
+ * there is no close date to say it has not yet closed.
+ */
+function preReportingEntry(
+    deal: RosterRow,
+    finRows: ResolvedPeriodRow[],
+    unapprRows: ResolvedPeriodRow[],
+    today: Date,
+    person: string,
+    swissHeldSet: Set<string>,
+): PreReportingDeal | null {
+    if (deal.realizedStatus !== "Unrealized") return null;
+    const firstExpected = parseISODate(deal.firstExpectedFinancialsDate);
+    if (!firstExpected) return null;
+    const atClose = parseISODate(deal.atCloseDate);
+    if (atClose && atClose.getTime() > today.getTime()) return null;
+
+    const detected = detectCadence(finRows, unapprRows);
+    const cadence: Cadence = detected ?? "Quarterly";
+    const firstPeriod = periodEndOf(firstExpected, cadence);
+    const graceDays = effectiveDelay(firstPeriod, cadence, deal);
+    const due = addDays(firstPeriod, graceDays);
+    const daysUntilDue = daysBetween(due, today);
+    if (daysUntilDue < 0) return null;
+
+    return {
+        dealSrmId: deal.dealSrmId,
+        deal: deal.entityName,
+        person,
+        atCloseDate: atClose ? toISODate(atClose) : null,
+        firstExpectedFinancialsDate: toISODate(firstExpected),
+        cadence,
+        cadenceAssumed: detected === null,
+        graceDays,
+        dueDate: toISODate(due),
+        daysUntilDue,
+        comment: deal.comment,
+        excluded: deal.exclude,
+        troubledCredit: deal.troubledCredit,
+        swissHeld: swissHeldSet.has(deal.dealSrmId),
+    };
 }
 
 /**
@@ -630,6 +747,7 @@ export function buildOverdue(
     const notLoadedByPerson = new Map<string, Map<string, DealEntry>>();
     const notApprovedByPerson = new Map<string, Map<string, DealEntry>>();
     const noFinancials: NoFinancialsDeal[] = [];
+    const preReporting: PreReportingDeal[] = [];
     const statusRows: StatusRow[] = [];
 
     for (const deal of roster) {
@@ -637,19 +755,35 @@ export function buildOverdue(
         const unapprRows = unapprByDeal.get(deal.dealSrmId) ?? [];
         const person = loaderOf(deal);
 
-        if (finRows.length === 0 && unapprRows.length === 0) {
-            if (deal.realizedStatus === "Unrealized" && pastNoFinancialsGrace(deal, today)) {
-                noFinancials.push({
-                    dealSrmId: deal.dealSrmId,
-                    deal: deal.entityName,
-                    person,
-                    atCloseDate: deal.atCloseDate ? toISODate(parseISODate(deal.atCloseDate)!) : null,
-                    lastExpectedFinancialsDate: deal.lastExpectedFinancialsDate,
-                    comment: deal.comment,
-                    excluded: deal.exclude,
-                    troubledCredit: deal.troubledCredit,
-                    swissHeld: swissHeldSet.has(deal.dealSrmId),
-                });
+        const pre = preReportingEntry(deal, finRows, unapprRows, today, person, swissHeldSet);
+        if (pre) preReporting.push(pre);
+
+        // Every Unrealized deal must have an approved At Close statement. Checking for that
+        // period specifically (rather than for "any filing") catches a deal that files Periodic
+        // statements but never had its At Close loaded. Any unapproved At Close row is also
+        // listed, even alongside an approved one: a reloaded At Close keeps the old approved
+        // row in the view next to the new unapproved one, and the reload needs approval again.
+        const hasAtClose = finRows.some((r) => AT_CLOSE_EVENTS.has(r.event));
+        const hasUnapprovedAtClose = unapprRows.some((r) => AT_CLOSE_EVENTS.has(r.event));
+        if (
+            deal.realizedStatus === "Unrealized" &&
+            (hasUnapprovedAtClose || !hasAtClose) &&
+            pastNoFinancialsGrace(deal, today)
+        ) {
+            const atCloseStatus: AtCloseStatus = hasUnapprovedAtClose ? "Pending Approval" : "Missing";
+            noFinancials.push({
+                dealSrmId: deal.dealSrmId,
+                deal: deal.entityName,
+                person,
+                atCloseDate: isoOrNull(deal.atCloseDate),
+                atCloseStatus,
+                comment: deal.comment,
+                excluded: deal.exclude,
+                troubledCredit: deal.troubledCredit,
+                swissHeld: swissHeldSet.has(deal.dealSrmId),
+            });
+            // A Pending Approval At Close already gets a Not Approved status row below.
+            if (atCloseStatus === "Missing") {
                 statusRows.push({
                     deal: deal.entityName,
                     periods: "—",
@@ -661,8 +795,9 @@ export function buildOverdue(
                     swissHeld: swissHeldSet.has(deal.dealSrmId),
                 });
             }
-            continue;
         }
+
+        if (finRows.length === 0 && unapprRows.length === 0) continue;
 
         const grade = gradeDeal(deal, finRows, unapprRows, today, true);
         if (!grade) continue;
@@ -718,6 +853,7 @@ export function buildOverdue(
         notLoaded,
         notApproved,
         noFinancials,
+        preReporting: preReporting.sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
         statusRows,
         alerts,
         totalDealsOverdue: allDeals.size,
@@ -733,6 +869,8 @@ export interface PeriodStatusDeal {
     dealSrmId: string;
     deal: string;
     realized: boolean;
+    firstExpectedFinancialsDate: string | null;
+    lastExpectedFinancialsDate: string | null;
     status: PeriodStatus;
     /** Who owns the status: the loader for Not Loaded and Approved, the approver for Not Approved. */
     person: string;
@@ -791,6 +929,8 @@ export function buildPeriodStatus(
             dealSrmId: deal.dealSrmId,
             deal: deal.entityName,
             realized: deal.realizedStatus === "Realized",
+            firstExpectedFinancialsDate: isoOrNull(deal.firstExpectedFinancialsDate),
+            lastExpectedFinancialsDate: isoOrNull(deal.lastExpectedFinancialsDate),
             status,
             person: status === "Not Approved" ? approverOf(deal, latestApprover) : loaderOf(deal),
             days,

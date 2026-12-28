@@ -73,6 +73,8 @@ export interface QFDealEntry {
     deal: string;
     funds: string[];
     realized: boolean;
+    firstExpectedFinancialsDate: string | null;
+    lastExpectedFinancialsDate: string | null;
     /** Days since the quarter ended. */
     days: number;
     comment: string | null;
@@ -127,6 +129,8 @@ function groupByPerson(deals: QFDealView[], status: PeriodStatus): QFPersonGroup
             deal: d.deal,
             funds: d.funds,
             realized: d.realized,
+            firstExpectedFinancialsDate: d.firstExpectedFinancialsDate,
+            lastExpectedFinancialsDate: d.lastExpectedFinancialsDate,
             days: d.days,
             comment: d.comment,
             excluded: d.excluded,
@@ -156,6 +160,8 @@ export function buildQuarterly(
         deal: d.deal,
         funds: posMap.get(d.dealSrmId) ?? [],
         realized: d.realized,
+        firstExpectedFinancialsDate: d.firstExpectedFinancialsDate,
+        lastExpectedFinancialsDate: d.lastExpectedFinancialsDate,
         days: d.days,
         comment: d.comment,
         excluded: d.excluded,

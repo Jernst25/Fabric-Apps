@@ -109,6 +109,8 @@ function filterOverdue(overdue: OverdueResult, f: SharedFilters): OverdueResult 
         notLoaded,
         notApproved,
         noFinancials,
+        // Not rendered on this tab; carried through so the filtered result stays a full OverdueResult.
+        preReporting: overdue.preReporting,
         // StatusRow carries no region data — only Troubled Credit/Excluded/Swiss Held apply here.
         statusRows: overdue.statusRows.filter((r) =>
             (!f.troubledOnly || !r.troubledCredit) && (!f.excludedOnly || !r.excluded) && (!f.swissOnly || r.swissHeld),

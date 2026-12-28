@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, ChevronDown, ExternalLink, Mail, Search } from "lucide-react";
 import type { QFDealEntry, QFPersonGroup, QuarterOption, QuarterlyResult } from "@/lib/cms/quarterly";
 import { cmsUrl } from "@/lib/cms/utils";
+import { ExpectedDates } from "./ExpectedDates";
 import type { EmailInput } from "@/lib/cms/email";
 import { KpiCard } from "./KpiCard";
 import { CollapsibleGroup } from "./CollapsibleGroup";
@@ -74,6 +75,7 @@ function DealRow({ deal }: { deal: QFDealEntry }) {
                         />
                     )}
                     <span className="text-100 text-muted-foreground whitespace-nowrap">{deal.dealSrmId}</span>
+                        <ExpectedDates first={deal.firstExpectedFinancialsDate} last={deal.lastExpectedFinancialsDate} />
                 </div>
                 {fundCount > 0 ? (
                     <button

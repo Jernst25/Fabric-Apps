@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, ExternalLink, Mail, Search } from "lucide-react";
 import type { DealEntry, OverdueResult, PersonGroup, StatusRow } from "@/lib/cms/overdue";
 import { cmsUrl } from "@/lib/cms/utils";
+import { ExpectedDates } from "./ExpectedDates";
 import type { EmailInput } from "@/lib/cms/email";
 import { KpiCard } from "./KpiCard";
 import { CollapsibleGroup } from "./CollapsibleGroup";
@@ -11,6 +12,7 @@ import { FilterPill } from "./FilterPill";
 import { FilterRibbon } from "./FilterRibbon";
 import { EmailModal } from "./EmailModal";
 import { NoFinancialsTable } from "./NoFinancialsTable";
+import { PreReportingTable } from "./PreReportingTable";
 import { StatusTable } from "./StatusTable";
 import { EmptyState } from "./DataStates";
 import { cn } from "@/lib/utils";
@@ -70,6 +72,7 @@ function DealRow({ deal }: { deal: DealEntry }) {
                     />
                 )}
                 <span className="text-100 text-muted-foreground whitespace-nowrap">{deal.dealSrmId}</span>
+                    <ExpectedDates first={deal.firstExpectedFinancialsDate} last={deal.lastExpectedFinancialsDate} />
             </div>
             <div className="flex gap-xs flex-wrap justify-end">
                 {deal.periods.map((p) => (
@@ -214,6 +217,22 @@ export function OverdueTab({ data }: { data: OverdueResult }) {
         });
     }, [data, isolate, search, realizedFilter, periodFilter, troubledOnly, excludedOnly, swissOnly]);
 
+    // Same filter treatment as No Financials: always Unrealized, not tied to a period.
+    const preReporting = useMemo(() => {
+        if (isolate !== "none") return [];
+        if (realizedFilter === "Realized" || periodFilter !== "All") return [];
+        return data.preReporting.filter((d) => {
+            if (troubledOnly && d.troubledCredit) return false;
+            if (excludedOnly && d.excluded) return false;
+            if (swissOnly && !d.swissHeld) return false;
+            if (search) {
+                const q = search.toLowerCase();
+                if (!d.deal.toLowerCase().includes(q) && !d.person.toLowerCase().includes(q)) return false;
+            }
+            return true;
+        });
+    }, [data, isolate, search, realizedFilter, periodFilter, troubledOnly, excludedOnly, swissOnly]);
+
     const dealsImpactedShown = new Set([...notLoaded, ...notApproved].flatMap((g) => g.deals.map((d) => d.dealSrmId))).size;
     const dealsShown = dealsImpactedShown + noFinancials.length;
 
@@ -275,7 +294,8 @@ export function OverdueTab({ data }: { data: OverdueResult }) {
                 });
             }
         }
-        for (const nf of noFinancials) {
+        // A Pending Approval At Close is already listed above as Not Approved.
+        for (const nf of noFinancials.filter((d) => d.atCloseStatus === "Missing")) {
             rows.push({
                 deal: nf.deal,
                 periods: "—",
@@ -445,6 +465,8 @@ export function OverdueTab({ data }: { data: OverdueResult }) {
                     <NoFinancialsTable deals={noFinancials} />
                 </>
             )}
+
+            <PreReportingTable deals={preReporting} />
 
             <StatusTable rows={statusRowsShown} />
 

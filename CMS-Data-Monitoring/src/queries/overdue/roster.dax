@@ -9,6 +9,7 @@ EVALUATE SELECTCOLUMNS(
   "LastExpectedFinancialsDate",  DealBlotter[LastExpectedFinancialsDate],
   "MonthlyDelayDays",            DealBlotter[MonthlyDelayDays],
   "QuarterlyDelayDays",          DealBlotter[QuarterlyDelayDays],
+  "YearlyDelayDays",             DealBlotter[YearlyDelayDays],
   "DealProfessional1",           DealBlotter[Deal Professional 1],
   "DealProfessional2",           DealBlotter[Deal Professional 2],
   "DealProfessional3",           DealBlotter[Deal Professional 3],
