@@ -12,6 +12,7 @@ import { FilterPill } from "./FilterPill";
 import { FilterRibbon } from "./FilterRibbon";
 import { EmailModal } from "./EmailModal";
 import { NoFinancialsTable } from "./NoFinancialsTable";
+import { MultiSelect } from "./MultiSelect";
 import { PreReportingTable } from "./PreReportingTable";
 import { StatusTable } from "./StatusTable";
 import { EmptyState } from "./DataStates";
@@ -135,7 +136,8 @@ export function OverdueTab({ data }: { data: OverdueResult }) {
     const [excludedOnly, setExcludedOnly] = useState(false);
     const [swissOnly, setSwissOnly] = useState(false);
     const [minDays, setMinDays] = useState(0);
-    const [periodFilter, setPeriodFilter] = useState("All");
+    /** Selected period-ends (ISO); empty means all periods. */
+    const [periodFilter, setPeriodFilter] = useState<string[]>([]);
     const [search, setSearch] = useState("");
     const [isolate, setIsolate] = useState<"none" | "notLoaded" | "notApproved" | "noFinancials">("none");
     const [emailInput, setEmailInput] = useState<EmailInput | null>(null);
@@ -168,7 +170,7 @@ export function OverdueTab({ data }: { data: OverdueResult }) {
                             if (excludedOnly && d.excluded) return false;
                             if (swissOnly && !d.swissHeld) return false;
                             if (d.maxDays < minDays) return false;
-                            if (periodFilter !== "All" && !d.periods.some((p) => p.period === periodFilter)) return false;
+                            if (periodFilter.length > 0 && !d.periods.some((p) => periodFilter.includes(p.period))) return false;
                             if (search) {
                                 const q = search.toLowerCase();
                                 if (!d.deal.toLowerCase().includes(q) && !g.person.toLowerCase().includes(q)) return false;
@@ -176,9 +178,9 @@ export function OverdueTab({ data }: { data: OverdueResult }) {
                             return true;
                         })
                         .map((d) => {
-                            if (periodFilter === "All") return d;
-                            // Narrow to just the selected period so the pills/max-days reflect it specifically.
-                            const periods = d.periods.filter((p) => p.period === periodFilter);
+                            if (periodFilter.length === 0) return d;
+                            // Narrow to just the selected periods so the pills/max-days reflect them specifically.
+                            const periods = d.periods.filter((p) => periodFilter.includes(p.period));
                             return { ...d, periods, maxDays: Math.max(0, ...periods.map((p) => p.days)) };
                         });
                     return {
@@ -204,7 +206,7 @@ export function OverdueTab({ data }: { data: OverdueResult }) {
     const noFinancials = useMemo(() => {
         if (isolate === "notLoaded" || isolate === "notApproved") return [];
         if (realizedFilter === "Realized") return []; // No Financials deals are always Unrealized
-        if (periodFilter !== "All") return []; // No Financials deals aren't tied to a specific period
+        if (periodFilter.length > 0) return []; // No Financials deals aren't tied to a specific period
         return data.noFinancials.filter((d) => {
             if (troubledOnly && d.troubledCredit) return false;
             if (excludedOnly && d.excluded) return false;
@@ -220,7 +222,7 @@ export function OverdueTab({ data }: { data: OverdueResult }) {
     // Same filter treatment as No Financials: always Unrealized, not tied to a period.
     const preReporting = useMemo(() => {
         if (isolate !== "none") return [];
-        if (realizedFilter === "Realized" || periodFilter !== "All") return [];
+        if (realizedFilter === "Realized" || periodFilter.length > 0) return [];
         return data.preReporting.filter((d) => {
             if (troubledOnly && d.troubledCredit) return false;
             if (excludedOnly && d.excluded) return false;
@@ -375,16 +377,13 @@ export function OverdueTab({ data }: { data: OverdueResult }) {
                         <option key={d} value={d}>{d === 0 ? "Any days" : `≥ ${d} days`}</option>
                     ))}
                 </select>
-                <select
-                    value={periodFilter}
-                    onChange={(e) => setPeriodFilter(e.target.value)}
-                    className="rounded-sm border border-input bg-card px-m py-xs text-200"
-                >
-                    <option value="All">All Periods</option>
-                    {periodOptions.map((p) => (
-                        <option key={p} value={p}>{formatPeriodLabel(p)}</option>
-                    ))}
-                </select>
+                <MultiSelect
+                    options={periodOptions.map((p) => ({ value: p, label: formatPeriodLabel(p) }))}
+                    selected={periodFilter}
+                    onChange={setPeriodFilter}
+                    allLabel="All Periods"
+                    noun="periods"
+                />
                 <button
                     onClick={startBulkFollowUps}
                     className="inline-flex items-center gap-xs rounded-sm bg-primary text-primary-foreground px-m py-xs text-200 font-semibold hover:opacity-90"

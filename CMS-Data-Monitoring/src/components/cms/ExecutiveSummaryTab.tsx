@@ -7,6 +7,8 @@ import { FilterPill } from "./FilterPill";
 import { FilterRibbon } from "./FilterRibbon";
 import { ExecutiveSnapshotBanner } from "./ExecutiveSnapshotBanner";
 import { NoFinancialsTable } from "./NoFinancialsTable";
+import { MultiSelect } from "./MultiSelect";
+import { formatIsoDate } from "@/lib/cms/utils";
 
 const REGION_FILTERS = ["All", "DL Europe", "DL US"];
 const REALIZED_FILTERS = ["All", "Unrealized", "Realized"] as const;
@@ -20,7 +22,8 @@ interface SharedFilters {
     excludedOnly: boolean;
     swissOnly: boolean;
     minDays: number;
-    periodFilter: string;
+    /** Selected period-ends (ISO); empty means all periods. */
+    periodFilter: string[];
     search: string;
 }
 
@@ -52,7 +55,7 @@ function filterOverdue(overdue: OverdueResult, f: SharedFilters): OverdueResult 
         if (f.realizedFilter === "Realized" && !d.realized) return false;
         if (f.criticalOnly && d.maxDays < 120) return false;
         if (d.maxDays < f.minDays) return false;
-        if (f.periodFilter !== "All" && !d.periods.some((p) => p.period === f.periodFilter)) return false;
+        if (f.periodFilter.length > 0 && !d.periods.some((p) => f.periodFilter.includes(p.period))) return false;
         if (f.search) {
             const q = f.search.toLowerCase();
             if (!d.deal.toLowerCase().includes(q) && !person.toLowerCase().includes(q)) return false;
@@ -66,8 +69,8 @@ function filterOverdue(overdue: OverdueResult, f: SharedFilters): OverdueResult 
                 const deals: DealEntry[] = g.deals
                     .filter((d) => matchesDeal(d, g.person))
                     .map((d) => {
-                        if (f.periodFilter === "All") return d;
-                        const periods = d.periods.filter((p) => p.period === f.periodFilter);
+                        if (f.periodFilter.length === 0) return d;
+                        const periods = d.periods.filter((p) => f.periodFilter.includes(p.period));
                         return { ...d, periods, maxDays: Math.max(0, ...periods.map((p) => p.days)) };
                     });
                 return {
@@ -84,7 +87,7 @@ function filterOverdue(overdue: OverdueResult, f: SharedFilters): OverdueResult 
     const notApproved = filterGroups(overdue.notApproved);
     // No Financials deals carry no region/period/maxDays data and are always Unrealized —
     // those filters don't apply to them (matching how the Overdue tab itself treats this bucket).
-    const noFinancials: NoFinancialsDeal[] = f.periodFilter !== "All" || f.realizedFilter === "Realized" || f.regionFilter !== "All"
+    const noFinancials: NoFinancialsDeal[] = f.periodFilter.length > 0 || f.realizedFilter === "Realized" || f.regionFilter !== "All"
         ? []
         : overdue.noFinancials.filter((d) => {
             if (f.troubledOnly && d.troubledCredit) return false;
@@ -135,7 +138,7 @@ export function ExecutiveSummaryTab({
     const [excludedOnly, setExcludedOnly] = useState(false);
     const [swissOnly, setSwissOnly] = useState(false);
     const [minDays, setMinDays] = useState(0);
-    const [periodFilter, setPeriodFilter] = useState("All");
+    const [periodFilter, setPeriodFilter] = useState<string[]>([]);
     const [search, setSearch] = useState("");
 
     const filters: SharedFilters = {
@@ -155,9 +158,9 @@ export function ExecutiveSummaryTab({
     const filteredOverdue = useMemo(() => filterOverdue(overdue, filters), [overdue, filters]);
 
     const periodLabel = useMemo(() => {
-        if (periodFilter === "All") return null;
-        const [year, month, day] = periodFilter.split("-");
-        return `${Number(month)}/${Number(day)}/${year}`;
+        if (periodFilter.length === 0) return null;
+        if (periodFilter.length > 3) return `${periodFilter.length} selected periods`;
+        return [...periodFilter].sort().map((p) => formatIsoDate(p)).join(", ");
     }, [periodFilter]);
 
     const overdueNotLoadedChart = filteredOverdue.notLoaded.map((g) => ({
@@ -201,17 +204,13 @@ export function ExecutiveSummaryTab({
                         <option key={d} value={d}>{d === 0 ? "Any days" : `≥ ${d} days`}</option>
                     ))}
                 </select>
-                <select
-                    value={periodFilter}
-                    onChange={(e) => setPeriodFilter(e.target.value)}
-                    className="rounded-sm border border-input bg-card px-m py-xs text-200"
-                >
-                    <option value="All">All Periods</option>
-                    {periodOptions.map((p) => {
-                        const [year, month, day] = p.split("-");
-                        return <option key={p} value={p}>{`${Number(month)}/${Number(day)}/${year}`}</option>;
-                    })}
-                </select>
+                <MultiSelect
+                    options={periodOptions.map((p) => ({ value: p, label: formatIsoDate(p) }))}
+                    selected={periodFilter}
+                    onChange={setPeriodFilter}
+                    allLabel="All Periods"
+                    noun="periods"
+                />
                 <div className="relative ml-auto">
                     <Search className="icon-size-100 absolute left-s top-1/2 -translate-y-1/2 text-muted-foreground" />
                     <input
